@@ -1,0 +1,9 @@
+/data/
+/checkpoints/
+/outputs/
+
+# Model weights saved outside the standard run directories.
+*.pt
+*.pth
+*.ckpt
+*.safetensors

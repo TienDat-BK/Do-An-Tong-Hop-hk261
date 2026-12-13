@@ -1,0 +1,21 @@
+base_model: Efficient-Large-Model/Sana_600M_1024px_diffusers
+checkpoint_variant: fp16
+vae_model: mit-han-lab/dc-ae-f32c32-sana-1.1-diffusers
+height: 1024
+width: 1024
+num_timesteps: 1000
+flow_shift: 4.0
+inference_flow_shift: 3.0
+seed: 42
+batch_size: 1
+num_workers: 1
+gradient_checkpointing: true
+compile: true
+attention_lora:
+  rank: 8
+  alpha: 8
+learning_rate: 0.0001
+gradient_clip: 1.0
+max_steps: 200
+log_every: 10
+save_every: 50
