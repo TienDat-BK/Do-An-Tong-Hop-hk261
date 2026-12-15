@@ -66,7 +66,7 @@ def resolve_latent_cache(source, download_dir, *, dry_run):
     return path
 
 
-def build_command(config, *, dry_run):
+def build_command(config, *, dry_run, init_from_override=None):
     config = read_mapping(config, "run config", {
         "model_config", "init_from", "native_checkpoint", "data", "output", "hf_home", "train",
     })
@@ -74,6 +74,8 @@ def build_command(config, *, dry_run):
     train = read_mapping(config.get("train", {}), "train", {*TRAIN_VALUE_OPTIONS, "attention_loss", "no_compile"})
 
     model_config, init_from = config.get("model_config"), config.get("init_from")
+    if init_from_override is not None:
+        model_config, init_from = None, init_from_override
     if bool(model_config) == bool(init_from):
         raise ValueError("Set exactly one of model_config or init_from.")
     if not config.get("output"):
@@ -113,6 +115,7 @@ def build_command(config, *, dry_run):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-config", type=Path, default=DEFAULT_CONFIG, help="Colab YAML file")
+    parser.add_argument("--init-from", type=Path, help="Resume from a VTON checkpoint, overriding the run config")
     parser.add_argument("--dry-run", action="store_true", help="Print the training command without running it")
     parser.add_argument("train_args", nargs=argparse.REMAINDER, help="Training overrides after --")
     args = parser.parse_args()
@@ -125,7 +128,7 @@ def main():
     try:
         with args.run_config.open(encoding="utf-8") as stream:
             config = yaml.safe_load(stream)
-        command = build_command(config, dry_run=args.dry_run) + extra
+        command = build_command(config, dry_run=args.dry_run, init_from_override=args.init_from) + extra
     except (OSError, ValueError, TypeError, yaml.YAMLError) as error:
         parser.error(str(error))
     env = os.environ.copy()

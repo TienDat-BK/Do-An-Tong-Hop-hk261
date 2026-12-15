@@ -197,7 +197,8 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
     print(
         f"Backbone dtype: {model.patch_embed.proj.weight.dtype}. "
         f"Trainable dtype: {trainable[0].dtype}. AMP: {'fp16' if cuda else 'off'}. "
-        f"Mix-FFN compile: {compile_blocks}. Non-blocking uploads: {cuda}.",
+        f"Mix-FFN compile: {compile_blocks}. Non-blocking uploads: {cuda}. "
+        f"Gradient checkpointing: {model.gradient_checkpointing}.",
         flush=True,
     )
 
@@ -322,6 +323,10 @@ def main(*, disable_stream_embedding=False):
     parser.add_argument("--device", choices=("cpu", "cuda"))
     parser.add_argument("--no-compile", action="store_true", help="Train without torch.compile")
     parser.add_argument(
+        "--gradient-checkpointing", action=argparse.BooleanOptionalAction,
+        help="Override gradient checkpointing from the config or checkpoint",
+    )
+    parser.add_argument(
         "--attention-loss", action=argparse.BooleanOptionalAction,
         help="Train with garment attention localization using masks from the image manifest or latent cache",
     )
@@ -349,6 +354,8 @@ def main(*, disable_stream_embedding=False):
     set_image_sizes(config, sizes)
     if args.no_compile:
         config["compile"] = False
+    if args.gradient_checkpointing is not None:
+        config["gradient_checkpointing"] = args.gradient_checkpointing
     if args.attention_loss is not None:
         config["training_attention_loss"] = args.attention_loss
     if args.attention_loss_weight is not None:

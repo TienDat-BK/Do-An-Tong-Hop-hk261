@@ -38,6 +38,8 @@ Có thể đổi `train.max_steps`, `train.batch_size`, `train.limit`, `train.de
 !python collab/train.py -- --max-steps 1 --no-compile --output /content/sana-vton-smoke
 ```
 
+Dùng `--gradient-checkpointing` hoặc `--no-gradient-checkpointing` sau `--` để bật hoặc tắt gradient checkpointing cho lượt chạy.
+
 Trainer ghi đè `latest.pt` và `loss.png` trong `output` tại mỗi mốc `save_every` và ở step cuối. Khi bật attention loss, `flow_loss.png` và `attention_loss.png` cũng được cập nhật cùng mốc. Model config CURVTON 1.000 ảnh đặt `save_every: 100`. Đặt `output` trên Drive nếu muốn giữ kết quả sau khi runtime kết thúc. [Lưu và đọc file trên Colab](https://colab.research.google.com/notebooks/io.ipynb)
 
-Để train tiếp, đặt `model_config: null`, điền `init_from` bằng đường dẫn `latest.pt` và đặt `train.max_steps` bằng số bước muốn chạy thêm. Trainer lấy cấu hình từ checkpoint và khởi tạo optimizer mới, giống `sana_vton.train --init-from`.
+Để train tiếp, truyền `--init-from /duong/dan/latest.pt` trước `--`, hoặc đặt `model_config: null` và điền `init_from` trong YAML. Dùng `--max-steps` sau `--` hoặc `train.max_steps` trong YAML để chọn số bước chạy thêm. Trainer lấy cấu hình từ checkpoint và khởi tạo optimizer mới.
