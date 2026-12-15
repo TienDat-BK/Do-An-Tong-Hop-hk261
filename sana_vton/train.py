@@ -207,6 +207,14 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
     losses = []
     flow_losses = []
     attention_losses = []
+    output = Path(output)
+    plots = [(output / "loss.png", losses, "Flow MSE")]
+    if attention_loss_weight is not None:
+        plots = [
+            (output / "loss.png", losses, "Flow MSE + weighted attention loss"),
+            (output / "flow_loss.png", flow_losses, "Flow MSE"),
+            (output / "attention_loss.png", attention_losses, "Attention loss (before weighting)"),
+        ]
     first_step_seconds = 0.0
     later_step_seconds = 0.0
     show_bar = progress == "bar" or (progress == "auto" and sys.stderr.isatty())
@@ -270,7 +278,10 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
             else:
                 later_step_seconds += elapsed
             if updates and (step % config["save_every"] == 0 or step == end_step):
-                save_training_weights(Path(output) / "latest.pt", model, config, step)
+                save_training_weights(output / "latest.pt", model, config, step)
+                for path, values, label in plots:
+                    save_loss_plot(path, start_step, values, loss_label=label)
+                bar.write(f"Saved checkpoint and loss plots at step {step} to {output}.")
             bar.update()
             step_started = perf_counter()
     if not updates:
@@ -281,17 +292,6 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
     if cuda:
         memory_mib = torch.cuda.max_memory_allocated(device) / 2**20
         print(f"Peak CUDA allocation: {memory_mib:.0f} MiB.", flush=True)
-    total_label = "Flow MSE + weighted attention loss" if attention_losses else "Flow MSE"
-    plots = [("loss.png", losses, total_label)]
-    if attention_losses:
-        plots.extend([
-            ("flow_loss.png", flow_losses, "Flow MSE"),
-            ("attention_loss.png", attention_losses, "Attention loss (before weighting)"),
-        ])
-    for filename, values, label in plots:
-        plot_path = Path(output) / filename
-        save_loss_plot(plot_path, start_step, values, loss_label=label)
-        print(f"Saved training loss plot: {plot_path}", flush=True)
 
 
 def parse_image_size(value):

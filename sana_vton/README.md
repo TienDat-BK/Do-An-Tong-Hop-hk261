@@ -83,7 +83,7 @@ Một bước train chỉ kiểm tra đường chạy. Dùng một thư mục ou
 
 Terminal hiển thị thanh tiến trình với số bước, loss, tốc độ và thời gian còn lại. Thêm `--progress log` để ghi log theo `log_every`, hoặc `--progress bar` để bật thanh tiến trình khi đầu ra được chuyển qua pipe.
 
-Sau khi train xong, script lưu tổng loss vào `loss.png` trong thư mục `--output`. Khi bật `--attention-loss`, script lưu thêm `flow_loss.png` cho Flow MSE và `attention_loss.png` cho attention loss trước khi nhân trọng số. Mỗi biểu đồ ghi loss từng bước và thêm trung bình trượt 20 bước khi đủ dữ liệu. Nếu train tiếp từ checkpoint, trục ngang dùng số bước tích lũy và biểu đồ hiển thị phần loss ghi được trong lượt chạy hiện tại.
+Mỗi lần lưu checkpoint theo `save_every` và ở step cuối, script cập nhật `latest.pt` và các biểu đồ trong thư mục `--output`. Script lưu tổng loss vào `loss.png`. Khi bật `--attention-loss`, script lưu thêm `flow_loss.png` cho Flow MSE và `attention_loss.png` cho attention loss trước khi nhân trọng số. Các file được ghi đè ở lần lưu tiếp theo. Mỗi biểu đồ ghi loss từng bước và thêm trung bình trượt 20 bước khi đủ dữ liệu. Nếu train tiếp từ checkpoint, trục ngang dùng số bước tích lũy và biểu đồ hiển thị phần loss ghi được trong lượt chạy hiện tại.
 
 Để train tiếp, dùng `--init-from đường/dẫn/latest.pt` thay cho `--config`. Script lấy config và trọng số từ checkpoint, khởi tạo lại AdamW và GradScaler, rồi chạy thêm số bước truyền vào `--max-steps`. Ví dụ checkpoint ở bước 200 kết hợp với `--max-steps 400` sẽ lưu checkpoint cuối ở bước 600.
 
