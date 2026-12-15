@@ -12,53 +12,82 @@ from torch.utils.data import Dataset, Sampler, default_collate
 FIELDS = ("person", "garment", "target")
 
 
-def load_image(path, height, width):
+def load_rgb_image(path, height, width):
     with Image.open(path) as source:
         image = ImageOps.exif_transpose(source).convert("RGB")
-        image = ImageOps.pad(image, (width, height), method=Image.Resampling.LANCZOS, color="white")
-        pixels = np.array(image, dtype=np.float32)
+    return ImageOps.pad(image, (width, height), method=Image.Resampling.LANCZOS, color="white")
+
+
+def load_image(path, height, width):
+    pixels = np.array(load_rgb_image(path, height, width), dtype=np.float32)
     return torch.from_numpy(pixels).permute(2, 0, 1).div_(127.5).sub_(1)
 
 
+def load_edit_mask(path, height, width):
+    with Image.open(path) as source:
+        mask = ImageOps.exif_transpose(source).convert("L")
+        mask = ImageOps.pad(mask, (width, height), method=Image.Resampling.NEAREST, color=0)
+        pixels = np.array(mask, dtype=np.float32)
+    return torch.from_numpy(pixels).unsqueeze(0).div_(255)
+
+
 class TryOnDataset(Dataset):
-    def __init__(self, manifest, height, width, limit=None):
+    def __init__(
+        self, manifest, height, width, limit=None, *, person_size=None, garment_size=None, require_edit_mask=False
+    ):
         manifest = Path(manifest).expanduser().resolve()
+        fields = (*FIELDS, "edit_mask") if require_edit_mask else FIELDS
         with manifest.open(newline="", encoding="utf-8-sig") as stream:
             reader = csv.DictReader(stream)
-            if not set(FIELDS).issubset(reader.fieldnames or ()):
-                raise ValueError(f"{manifest} must contain the columns {', '.join(FIELDS)}.")
+            if not set(fields).issubset(reader.fieldnames or ()):
+                raise ValueError(f"{manifest} must contain the columns {', '.join(fields)}.")
             self.items = []
             for row in reader:
-                if any(not row[field] or not row[field].strip() for field in FIELDS):
+                if any(not row[field] or not row[field].strip() for field in fields):
                     raise ValueError(f"{manifest}:{reader.line_num} has an empty image path.")
-                self.items.append({field: manifest.parent / row[field].strip() for field in FIELDS})
+                item = {field: manifest.parent / row[field].strip() for field in fields}
+                if require_edit_mask and not item["edit_mask"].is_file():
+                    raise FileNotFoundError(f"{manifest}:{reader.line_num} missing edit mask {item['edit_mask']}.")
+                self.items.append(item)
                 if len(self.items) == limit:
                     break
         if not self.items:
             raise ValueError(f"No examples in {manifest}.")
-        self.height = height
-        self.width = width
+        target_size = (height, width)
+        self.image_sizes = {
+            "person": target_size if person_size is None else person_size,
+            "garment": target_size if garment_size is None else garment_size,
+            "target": target_size,
+        }
 
     def __len__(self):
         return len(self.items)
 
     def __getitem__(self, index):
-        return {field: load_image(path, self.height, self.width) for field, path in self.items[index].items()}
+        item = self.items[index]
+        example = {field: load_image(item[field], *self.image_sizes[field]) for field in FIELDS}
+        if "edit_mask" in item:
+            example["edit_mask"] = load_edit_mask(item["edit_mask"], *self.image_sizes["target"])
+        return example
 
 
 class LatentTryOnDataset(Dataset):
-    def __init__(self, latents, row_indices):
-        self.latents = latents
+    def __init__(self, latent_banks, row_indices, edit_masks=None):
+        self.latent_banks = latent_banks
         self.row_indices = row_indices
+        self.edit_masks = edit_masks
 
     def __len__(self):
         return len(self.row_indices)
 
     def __getitem__(self, index):
-        return {
-            field: self.latents[latent_index]
-            for field, latent_index in zip(FIELDS, self.row_indices[index], strict=True)
+        example = {
+            field: self.latent_banks[size][latent_index]
+            for field, (size, latent_index) in zip(FIELDS, self.row_indices[index], strict=True)
         }
+        if self.edit_masks is not None:
+            example["edit_mask"] = self.edit_masks[index]
+        return example
 
 
 class FullBatchSampler(Sampler):

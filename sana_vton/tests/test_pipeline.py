@@ -4,13 +4,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import h5py
+import numpy as np
 import torch
 import yaml
 from diffusers import AutoencoderDC, SanaTransformer2DModel
 from PIL import Image
 
 from sana_vton.dataset import FullBatchSampler, TryOnDataset, collate_flow_batch
-from sana_vton.model import LoRALinear, SanaVTON, add_attention_lora
+from sana_vton.latent_cache import CACHE_VERSION, image_sizes_json, load_latent_cache, manifest_sha256
+from sana_vton.model import LoRALinear, SanaVTON, add_attention_lora, linear_attention_with_garment_share
 from sana_vton.train import flow_loss
 
 
@@ -24,6 +27,33 @@ def tiny_transformer():
 
 
 class PipelineTest(unittest.TestCase):
+    def test_cached_latents_keep_layout_and_flag_empty_edit_masks(self):
+        config = {"vae_model": "test-vae", "image_sizes": {
+            "noisy": {"height": 64, "width": 32}, "person": {"height": 64, "width": 32},
+            "garment": {"height": 32, "width": 32},
+        }}
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            manifest = root / "train.csv"
+            manifest.write_text("person,garment,target\np.png,g.png,t.png\np2.png,g2.png,t2.png\n")
+            cache_path = root / "cache.h5"
+            with h5py.File(cache_path, "w") as cache:
+                cache.attrs.update(format_version=CACHE_VERSION, vae_model=config["vae_model"],
+                                   manifest_sha256=manifest_sha256(manifest), image_sizes=image_sizes_json(config),
+                                   num_examples=2, spatial_compression_ratio=32, latent_channels=4)
+                cache["person"] = np.ones((2, 4, 2, 1), dtype=np.float32)
+                cache["garment"] = np.ones((2, 4, 1, 1), dtype=np.float32)
+                cache["target"] = np.ones((2, 4, 2, 1), dtype=np.float32)
+                cache["edit_mask"] = np.array([0.0, 0.5, 0.0, 0.0], dtype=np.float32).reshape(2, 1, 2, 1)
+            cached = load_latent_cache(cache_path, config, manifest=manifest, require_edit_mask=True)
+            batch = collate_flow_batch([cached[0], cached[1]], 1000, 4.0)
+            self.assertEqual(batch["garment"].shape, (2, 4, 1, 1))
+            self.assertEqual(batch["edit_mask_valid"].tolist(), [True, False])
+            self.assertEqual(len(load_latent_cache(cache_path, config, limit=1)), 1)
+            manifest.write_text("person,garment,target\np2.png,g2.png,t2.png\n")
+            with self.assertRaisesRegex(ValueError, "manifest does not match"):
+                load_latent_cache(cache_path, config, manifest=manifest)
+
     def test_full_batches_repeat_examples_with_independent_noise(self):
         sampler = FullBatchSampler(2, 4, 2, torch.Generator().manual_seed(7))
         batches = list(sampler)
@@ -76,6 +106,29 @@ class PipelineTest(unittest.TestCase):
             else:
                 self.assertIsNone(param.grad, name)
 
+    def test_garment_attention_share_matches_dense_reference(self):
+        torch.manual_seed(13)
+        model = SanaVTON(tiny_transformer())
+        add_attention_lora(model, rank=2, alpha=2)
+        attention = model.blocks[0].attn1
+        tokens = torch.randn(2, 18, 16)
+        output, garment_share = linear_attention_with_garment_share(attention, tokens, noisy_tokens=6, garment_tokens=4)
+        torch.testing.assert_close(output, attention(tokens), rtol=0, atol=0)
+
+        def heads(projection):
+            return projection(tokens).reshape(2, 18, 2, 8).transpose(1, 2).relu()
+
+        scores = heads(attention.to_q)[:, :, :6] @ heads(attention.to_k).transpose(-1, -2)
+        reference = scores[..., -4:].sum(-1) / (scores.sum(-1) + 1e-15)
+        self.assertEqual(garment_share.shape, (2, 2, 6))
+        torch.testing.assert_close(garment_share, reference)
+        garment_share.mean().backward()
+        self.assertGreater(attention.to_q.lora_up.weight.grad.abs().max().item(), 0)
+        self.assertGreater(attention.to_k.lora_up.weight.grad.abs().max().item(), 0)
+        value_grad = attention.to_v.lora_up.weight.grad
+        if value_grad is not None:
+            self.assertEqual(value_grad.count_nonzero().item(), 0)
+
     def test_joint_attention_separate_mix_ffn_and_backward(self):
         torch.manual_seed(7)
         model = SanaVTON(tiny_transformer())
@@ -109,6 +162,31 @@ class PipelineTest(unittest.TestCase):
         self.assertTrue(torch.isfinite(model.stream_embedding.grad).all())
         self.assertTrue((model.stream_embedding.grad.abs().sum(dim=1) > 0).all())
 
+    def test_mixed_grids_share_attention_but_batch_mix_ffn_by_shape(self):
+        model = SanaVTON(tiny_transformer())
+        noisy = torch.randn(2, 4, 3, 4)
+        person = torch.randn_like(noisy)
+        garment = torch.randn(2, 4, 2, 2)
+        sequence_shapes = []
+        ffn_shapes = []
+        attn_hook = model.blocks[0].attn1.register_forward_pre_hook(
+            lambda _, args: sequence_shapes.append(args[0].shape)
+        )
+        ff_hook = model.blocks[0].ff.register_forward_pre_hook(lambda _, args: ffn_shapes.append(args[0].shape))
+        timestep = torch.tensor([100, 600])
+        velocity = model(noisy, timestep, person, garment)
+        attn_hook.remove()
+        ff_hook.remove()
+        self.assertEqual(sequence_shapes, [(2, 28, 16)])
+        self.assertEqual(ffn_shapes, [(4, 16, 3, 4), (2, 16, 2, 2)])
+        self.assertEqual(velocity.shape, noisy.shape)
+
+        captured = {0: None}
+        observed = model(noisy, timestep, person, garment, garment_attention_maps=captured)
+        _, training_share = model(noisy, timestep, person, garment, training_attention_loss=True)
+        torch.testing.assert_close(observed, velocity, rtol=0, atol=0)
+        torch.testing.assert_close(captured[0], training_share, rtol=0, atol=0)
+
     def test_train_and_infer_cli_offline(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -129,6 +207,7 @@ class PipelineTest(unittest.TestCase):
             self.assertEqual(TryOnDataset(manifest, 32, 64)[0]["person"].shape, (3, 32, 64))
 
             config = yaml.safe_load(Path("sana_vton/configs/sana_600m_512_vton.yaml").read_text())
+            config.pop("image_sizes")
             config.update(
                 base_model=str(root / "base"), vae_model=str(root / "vae"), height=32, width=64, num_workers=1
             )
@@ -141,14 +220,18 @@ class PipelineTest(unittest.TestCase):
                 check=True, capture_output=True, text=True,
             )
             self.assertIn("step 1/1 loss=", training.stdout)
-            self.assertIn("Encoded 3 unique images for 1 examples in", training.stdout)
+            self.assertIn("Encoded 3 unique image/size pairs for 1 examples in", training.stdout)
             self.assertIn("Noise workers: 1. Prefetch: 2.", training.stdout)
-            self.assertIn("Latent per stream: (4, 4, 1, 2)", training.stdout)
+            self.assertIn("Latents: noisy (4, 4, 1, 2), person (4, 4, 1, 2), garment (4, 4, 1, 2)", training.stdout)
             self.assertNotIn("Training:", training.stderr)
+            self.assertEqual({path.name for path in root.glob("*loss.png")}, {"loss.png"})
             with Image.open(root / "loss.png") as plot:
                 plot.verify()
             saved = torch.load(root / "latest.pt", weights_only=True)
             self.assertEqual(saved["step"], 1)
+            self.assertEqual(saved["config"]["image_sizes"], dict.fromkeys(
+                ("noisy", "person", "garment"), {"height": 32, "width": 64}
+            ))
             expected_keys = {"stream_embedding"}
             for projection in ("to_q", "to_k", "to_v", "to_out.0"):
                 for direction in ("down", "up"):
@@ -156,16 +239,41 @@ class PipelineTest(unittest.TestCase):
             self.assertEqual(set(saved["weights"]), expected_keys)
             self.assertGreater(saved["weights"]["blocks.0.attn1.to_v.lora_up.weight"].abs().max().item(), 0)
             continued = root / "continued"
+            edit_mask = Image.new("L", (36, 24), 0)
+            edit_mask.paste(255, (0, 0, 18, 24))
+            edit_mask.save(root / "edit.png")
+            masked_manifest = root / "masked_pairs.csv"
+            masked_manifest.write_text("person,garment,target,edit_mask\nperson.png,person.png,target.png,edit.png\n")
+            legacy_checkpoint = root / "legacy.pt"
+            legacy_config = {**saved["config"], "height": 32, "width": 64}
+            legacy_config.pop("image_sizes")
+            torch.save({**saved, "config": legacy_config}, legacy_checkpoint)
             continuation = subprocess.run(
-                [sys.executable, "-m", "sana_vton.train", "--init-from", str(root / "latest.pt"),
-                 "--manifest", str(manifest), "--output", str(continued), "--max-steps", "1", "--device", "cpu"],
+                [sys.executable, "-m", "sana_vton.train", "--init-from", str(legacy_checkpoint),
+                 "--manifest", str(masked_manifest), "--output", str(continued), "--max-steps", "1", "--device", "cpu",
+                 "--noisy-size", "32x64", "--garment-size", "32x32",
+                 "--attention-loss", "--attention-loss-weight", "0.25"],
                 check=True, capture_output=True, text=True,
             )
             self.assertIn("step 2/2 loss=", continuation.stdout)
-            with Image.open(continued / "loss.png") as plot:
-                plot.verify()
+            self.assertIn("Encoded 3 unique image/size pairs for 1 examples in", continuation.stdout)
+            self.assertIn("Latents: noisy (4, 4, 2, 1), person (4, 4, 1, 2), garment (4, 4, 1, 1)", continuation.stdout)
+            self.assertIn("Joint tokens per sample: 5", continuation.stdout)
+            self.assertRegex(continuation.stdout, r"attention_loss=0\.[0-9]{5}")
+            expected_plots = {"loss.png", "flow_loss.png", "attention_loss.png"}
+            self.assertEqual({path.name for path in continued.glob("*loss.png")}, expected_plots)
+            for filename in expected_plots:
+                with Image.open(continued / filename) as plot:
+                    plot.verify()
             updated = torch.load(continued / "latest.pt", weights_only=True)
             self.assertEqual(updated["step"], 2)
+            self.assertEqual(updated["config"]["image_sizes"], {
+                "noisy": {"height": 64, "width": 32},
+                "person": {"height": 32, "width": 64},
+                "garment": {"height": 32, "width": 32},
+            })
+            self.assertTrue(updated["config"]["training_attention_loss"])
+            self.assertEqual(updated["config"]["attention_loss_weight"], 0.25)
             torch.testing.assert_close(updated["weights"]["stream_embedding"], saved["weights"]["stream_embedding"])
             adapter = "blocks.0.attn1.to_v.lora_up.weight"
             self.assertFalse(torch.equal(updated["weights"][adapter], saved["weights"][adapter]))
@@ -177,4 +285,4 @@ class PipelineTest(unittest.TestCase):
                 check=True,
             )
             with Image.open(result) as image:
-                self.assertEqual(image.size, (64, 32))
+                self.assertEqual(image.size, (32, 64))

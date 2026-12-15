@@ -1,0 +1,27 @@
+base_model: Efficient-Large-Model/Sana_600M_1024px_diffusers
+checkpoint_variant: fp16
+vae_model: mit-han-lab/dc-ae-f32c32-sana-1.1-diffusers
+image_sizes:
+  noisy: {height: 1024, width: 512}
+  person: {height: 1024, width: 512}
+  garment: {height: 512, width: 512}
+num_timesteps: 1000
+flow_shift: 4.0
+inference_flow_shift: 3.0
+seed: 42
+batch_size: 3
+num_workers: 1
+gradient_checkpointing: true
+compile: true
+attention_lora:
+  rank: 8
+  alpha: 8
+use_stream_embedding: true
+train_stream_embedding: true
+learning_rate: 0.0001
+gradient_clip: 1.0
+max_steps: 500
+log_every: 10
+save_every: 50
+training_attention_loss: true
+attention_loss_weight: 3.0

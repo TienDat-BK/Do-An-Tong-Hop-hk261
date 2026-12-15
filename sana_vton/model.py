@@ -5,6 +5,7 @@ from pathlib import Path
 import torch
 from diffusers import SanaTransformer2DModel
 from torch import nn
+from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
 STREAMS = 3
@@ -45,6 +46,36 @@ def add_attention_lora(model, rank, alpha):
         attention.to_out[0] = LoRALinear(attention.to_out[0], rank, alpha)
 
 
+def linear_attention_with_garment_share(attention, hidden_states, noisy_tokens, garment_tokens):
+    """Run Diffusers SANA attention and reuse its Q, K and normalizer for the loss."""
+    query = attention.to_q(hidden_states)
+    key = attention.to_k(hidden_states)
+    value = attention.to_v(hidden_states)
+    if attention.norm_q is not None:
+        query = attention.norm_q(query)
+    if attention.norm_k is not None:
+        key = attention.norm_k(key)
+
+    heads = attention.heads
+    query = query.transpose(1, 2).unflatten(1, (heads, -1)).relu().float()
+    key = key.transpose(1, 2).unflatten(1, (heads, -1)).transpose(2, 3).relu().float()
+    value = value.transpose(1, 2).unflatten(1, (heads, -1)).float()
+    value = F.pad(value, (0, 0, 0, 1), value=1.0)
+    weighted_values = (value @ key) @ query
+    normalizer = weighted_values[:, :, -1:] + 1e-15
+
+    # The first grid supplies output queries and the last grid supplies garment keys.
+    garment_keys = key[:, :, -garment_tokens:].sum(dim=2, keepdim=True)
+    garment_scores = garment_keys @ query[..., :noisy_tokens]
+    garment_share = (garment_scores / normalizer[..., :noisy_tokens]).squeeze(2)
+
+    output = (weighted_values[:, :, :-1] / normalizer).flatten(1, 2).transpose(1, 2)
+    output = attention.to_out[1](attention.to_out[0](output.to(hidden_states.dtype)))
+    if hidden_states.dtype == torch.float16:
+        output = output.clip(-65504, 65504)
+    return output, garment_share
+
+
 class VTONBlock(nn.Module):
     def __init__(self, base_block):
         super().__init__()
@@ -54,7 +85,7 @@ class VTONBlock(nn.Module):
         self.ff = base_block.ff
         self.scale_shift_table = base_block.scale_shift_table
 
-    def forward(self, tokens, time_modulation, height, width):
+    def forward(self, tokens, time_modulation, token_counts, grid_groups, training_attention_loss=False):
         batch, _, channels = tokens.shape
         modulation = (self.scale_shift_table + time_modulation.reshape(batch, 6, channels)).to(tokens.dtype)
         attn_shift, attn_scale, attn_gate, ff_shift, ff_scale, ff_gate = modulation.chunk(6, dim=1)
@@ -62,14 +93,33 @@ class VTONBlock(nn.Module):
         attention_input = self.norm1(tokens) * (1 + attn_scale) + attn_shift
         # Preserve SANA's FP32 attention accumulation when the outer loop uses AMP.
         with torch.autocast(tokens.device.type, enabled=False):
-            attention_output = self.attn1(attention_input.to(self.attn1.to_q.weight.dtype))
+            attention_input = attention_input.to(self.attn1.to_q.weight.dtype)
+            if training_attention_loss:
+                attention_output, garment_share = linear_attention_with_garment_share(
+                    self.attn1, attention_input, token_counts[0], token_counts[-1]
+                )
+            else:
+                attention_output = self.attn1(attention_input)
         tokens = tokens + attn_gate * attention_output.to(tokens.dtype)
 
         ff_input = self.norm2(tokens) * (1 + ff_scale) + ff_shift
-        # Run the shared 2D Mix-FFN on each image independently.
-        grids = ff_input.reshape(batch * STREAMS, height, width, channels).movedim(-1, 1)
-        ff_output = self.ff(grids).movedim(1, -1).reshape_as(tokens)
-        return tokens + ff_gate * ff_output
+        # Run the shared 2D Mix-FFN on each image, batching grids of the same size.
+        if len(grid_groups) == 1:
+            height, width = grid_groups[0][0]
+            grids = ff_input.reshape(batch * STREAMS, height, width, channels).movedim(-1, 1)
+            ff_output = self.ff(grids).movedim(1, -1).reshape_as(tokens)
+        else:
+            streams = ff_input.split(token_counts, dim=1)
+            outputs = [None] * STREAMS
+            for (height, width), indices in grid_groups:
+                group = streams[indices[0]] if len(indices) == 1 else torch.cat([streams[i] for i in indices], dim=1)
+                grids = group.reshape(batch * len(indices), height, width, channels).movedim(-1, 1)
+                group_output = self.ff(grids).movedim(1, -1).reshape(batch, len(indices), height * width, channels)
+                for index, output in zip(indices, group_output.unbind(1), strict=True):
+                    outputs[index] = output
+            ff_output = torch.cat(outputs, dim=1)
+        tokens = tokens + ff_gate * ff_output
+        return (tokens, garment_share) if training_attention_loss else tokens
 
 
 class SanaVTON(nn.Module):
@@ -89,32 +139,67 @@ class SanaVTON(nn.Module):
         hidden_size = self.scale_shift_table.shape[-1]
         self.stream_embedding = nn.Parameter(torch.empty(STREAMS, hidden_size))
         nn.init.normal_(self.stream_embedding, std=0.02)
+        self.use_stream_embedding = True
         self.gradient_checkpointing = False
 
-    def forward(self, noisy, timestep, person, garment):
-        if noisy.ndim != 4 or noisy.shape != person.shape or noisy.shape != garment.shape:
-            raise ValueError("Expected three latents of identical shape [B, C, H, W].")
+    def forward(self, noisy, timestep, person, garment, *, training_attention_loss=False, garment_attention_maps=None):
+        """Predict velocity. Optionally fill a map keyed by selected zero-based block indices."""
+        latents = (noisy, person, garment)
+        if any(latent.ndim != 4 or latent.shape[:2] != noisy.shape[:2] for latent in latents):
+            raise ValueError("Expected three latents [B, C, H, W] with matching batch and channel sizes.")
         batch, _, height, width = noisy.shape
         if timestep.shape != (batch,):
             raise ValueError("Expected one timestep per example.")
 
-        # Keep all three grids in the same attention sequence for each example.
-        latents = torch.stack((noisy, person, garment), dim=1).flatten(0, 1)
-        embedded = self.patch_embed(latents).unflatten(0, (batch, STREAMS))
-        tokens = (embedded + self.stream_embedding.to(embedded.dtype)[None, :, None]).flatten(1, 2)
+        by_size = {}
+        for index, latent in enumerate(latents):
+            by_size.setdefault(tuple(latent.shape[-2:]), []).append(index)
+        grid_groups = tuple((size, tuple(indices)) for size, indices in by_size.items())
+        token_counts = tuple(latent.shape[-2] * latent.shape[-1] for latent in latents)
+        # Keep the sequence order noisy, person, garment even when their grids differ.
+        if len(grid_groups) == 1:
+            embedded = self.patch_embed(torch.stack(latents, dim=1).flatten(0, 1)).unflatten(0, (batch, STREAMS))
+            if self.use_stream_embedding:
+                embedded = embedded + self.stream_embedding.to(embedded.dtype)[None, :, None]
+            tokens = embedded.flatten(1, 2)
+        else:
+            streams = [None] * STREAMS
+            for _, indices in grid_groups:
+                group = [latents[index] for index in indices]
+                pixels = group[0] if len(group) == 1 else torch.stack(group, dim=1).flatten(0, 1)
+                embedded = self.patch_embed(pixels).unflatten(0, (batch, len(indices)))
+                if self.use_stream_embedding:
+                    roles = self.stream_embedding[list(indices)].to(embedded.dtype)
+                    embedded = embedded + roles[None, :, None]
+                for index, stream in zip(indices, embedded.unbind(1), strict=True):
+                    streams[index] = stream
+            tokens = torch.cat(streams, dim=1)
         time_modulation, time_embedding = self.time_embed(
             timestep, batch_size=batch, hidden_dtype=tokens.dtype
         )
 
-        for block in self.blocks:
+        garment_share_sum = 0
+        for index, block in enumerate(self.blocks):
+            capture = garment_attention_maps is not None and index in garment_attention_maps
+            return_share = training_attention_loss or capture
+            args = (tokens, time_modulation, token_counts, grid_groups, return_share)
             if self.training and self.gradient_checkpointing:
-                tokens = checkpoint(block, tokens, time_modulation, height, width, use_reentrant=False)
+                block_output = checkpoint(block, *args, use_reentrant=False)
             else:
-                tokens = block(tokens, time_modulation, height, width)
+                block_output = block(*args)
+            if return_share:
+                tokens, garment_share = block_output
+                if training_attention_loss:
+                    garment_share_sum = garment_share_sum + garment_share
+                if capture:
+                    garment_attention_maps[index] = garment_share
+            else:
+                tokens = block_output
 
-        target_tokens = tokens[:, : height * width]
+        target_tokens = tokens[:, :token_counts[0]]
         target_tokens = self.norm_out(target_tokens, time_embedding, self.scale_shift_table)
-        return self.proj_out(target_tokens).transpose(1, 2).reshape(batch, -1, height, width)
+        velocity = self.proj_out(target_tokens).transpose(1, 2).reshape(batch, -1, height, width)
+        return (velocity, garment_share_sum / len(self.blocks)) if training_attention_loss else velocity
 
 
 def load_base_model(checkpoint_id, native_checkpoint=None, *, variant=None, dtype=torch.float32):
@@ -178,6 +263,6 @@ def set_trainable_blocks(model, count):
     if not 0 <= count <= len(model.blocks):
         raise ValueError(f"train_last_blocks must be between 0 and {len(model.blocks)}.")
     model.requires_grad_(False)
-    model.stream_embedding.requires_grad_(True)
+    model.stream_embedding.requires_grad_(model.use_stream_embedding)
     for index in range(len(model.blocks) - count, len(model.blocks)):
         model.blocks[index].requires_grad_(True)

@@ -8,17 +8,42 @@ from diffusers import AutoencoderDC
 
 from .model import add_attention_lora, load_base_model
 
+IMAGE_STREAMS = ("noisy", "person", "garment")
+
 
 def read_config(path):
     with Path(path).open(encoding="utf-8") as stream:
         config = yaml.safe_load(stream)
-    validate_image_size(config)
+    get_image_sizes(config)
     return config
 
 
 def validate_image_size(config):
-    if any(config[key] <= 0 or config[key] % 32 for key in ("height", "width")):
+    dimensions = (config.get("height"), config.get("width"))
+    if any(type(size) is not int or size <= 0 or size % 32 for size in dimensions):
         raise ValueError("Image dimensions must be positive multiples of 32 for the DC-AE.")
+
+
+def get_image_sizes(config):
+    """Return the (height, width) of each stream, including legacy shared-size configs."""
+    configured = config.get("image_sizes", dict.fromkeys(IMAGE_STREAMS, config))
+    if not isinstance(configured, dict) or configured.keys() != set(IMAGE_STREAMS):
+        raise ValueError("image_sizes must define noisy, person and garment.")
+    sizes = {}
+    for stream, dimensions in configured.items():
+        if not isinstance(dimensions, dict):
+            raise ValueError(f"image_sizes.{stream} must specify height and width.")
+        validate_image_size(dimensions)
+        sizes[stream] = (dimensions["height"], dimensions["width"])
+    return sizes
+
+
+def set_image_sizes(config, sizes):
+    config["image_sizes"] = {
+        stream: {"height": height, "width": width} for stream, (height, width) in sizes.items()
+    }
+    config.pop("height", None)
+    config.pop("width", None)
 
 
 def resolve_device(name):
@@ -28,7 +53,7 @@ def resolve_device(name):
     return device
 
 
-def load_models(config, device):
+def load_denoiser(config, device):
     variant = config.get("checkpoint_variant")
     # Keep optimizer parameters in FP32 for the legacy full-block fine-tuning path.
     half_backbone = device.type == "cuda" and variant == "fp16" and "attention_lora" in config
@@ -36,11 +61,23 @@ def load_models(config, device):
     model = load_base_model(
         config["base_model"], config.get("native_checkpoint"), variant=variant, dtype=dtype
     ).to(device)
+    model.use_stream_embedding = config.get("use_stream_embedding", True)
+    if not model.use_stream_embedding:
+        model.stream_embedding.requires_grad_(False)
     if "attention_lora" in config:
         add_attention_lora(model, **config["attention_lora"])
-    # Keep DC-AE in FP32. It runs without gradients and only once per batch or request.
-    vae = AutoencoderDC.from_pretrained(config["vae_model"]).to(device).eval().requires_grad_(False)
-    return model, vae
+        if model.use_stream_embedding and config.get("train_stream_embedding", False):
+            # Keep optimizer parameters in FP32 for AMP gradient unscaling.
+            model.stream_embedding = torch.nn.Parameter(model.stream_embedding.detach().float())
+    return model
+
+
+def load_vae(config, device):
+    return AutoencoderDC.from_pretrained(config["vae_model"]).to(device, dtype=torch.float32).eval().requires_grad_(False)
+
+
+def load_models(config, device):
+    return load_denoiser(config, device), load_vae(config, device)
 
 
 @torch.no_grad()
@@ -58,13 +95,15 @@ def save_training_weights(path, model, config, step):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = path.with_name(path.name + ".tmp")
-    # The frozen role embeddings are randomly initialized and must match at inference.
+    # Save the role embeddings even when the optimizer leaves them frozen.
     weights = {
         key: value.detach().cpu()
         for key, value in model.named_parameters()
         if value.requires_grad or key == "stream_embedding"
     }
-    torch.save({"weights": weights, "config": config, "step": step}, pending)
+    saved_config = dict(config)
+    set_image_sizes(saved_config, get_image_sizes(config))
+    torch.save({"weights": weights, "config": saved_config, "step": step}, pending)
     pending.replace(path)
 
 

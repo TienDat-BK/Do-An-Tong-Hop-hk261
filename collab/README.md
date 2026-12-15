@@ -1,0 +1,43 @@
+# Train SANA VTON trên Google Colab
+
+`config.yaml` chọn dữ liệu, thư mục lưu kết quả và các tùy chọn của lượt chạy. `train.py` đọc file đó rồi gọi `python -m sana_vton.train`. Cấu hình kiến trúc và các tham số như LoRA, stream embedding, learning rate, seed, gradient checkpointing và chu kỳ lưu checkpoint nằm trong `sana_vton/configs`.
+
+## Chuẩn bị trên Colab
+
+Chọn GPU trong phần cài đặt runtime và mở repo trong Colab. Nếu dùng Google Drive cho dữ liệu hoặc checkpoint, chạy cell sau. [Hướng dẫn mount Google Drive của Colab](https://colab.research.google.com/notebooks/io.ipynb)
+
+```python
+from google.colab import drive
+
+drive.mount("/content/drive")
+```
+
+Trong notebook, chuyển đến thư mục gốc repo và cài dependencies bằng các lệnh dưới đây. [Hướng dẫn runtime của Colab](https://research.google.com/colaboratory/faq.html)
+
+```python
+%cd /content/Do-An-Tong-Hop-hk261
+%pip install -r sana_vton/requirements.txt
+```
+
+Mẫu `config.yaml` dùng cache đầy đủ 1.000 bộ ảnh CURVTON và để `train.limit: null` để trainer lấy mẫu trên toàn bộ cache. Upload file `sana_vton/data/curvton_easy_upper1000_512x1024/latent_cache.h5` lên đường dẫn `data.latent_cache` trên Drive hoặc sửa đường dẫn đó. Trường này cũng nhận URL trả trực tiếp file HDF5. Khi dùng URL, launcher tải file một lần vào `data.download_dir` trong runtime. Với link chia sẻ Google Drive, dùng đường dẫn của file sau khi mount.
+
+`init_from: null` bắt đầu ở step 0 với backbone SANA pretrained, LoRA mới và learnable stream embedding. [Model config CURVTON 1.000 ảnh](../sana_vton/configs/sana_600m_512x1024_vton_curvton1000.yaml) đặt mặc định 500 step, batch size 3 và attention loss weight 3.0.
+
+Nếu train từ ảnh, đặt `data.latent_cache: null` và điền `data.manifest` bằng đường dẫn CSV. Các đường dẫn ảnh tương đối trong CSV được tính từ thư mục chứa CSV. Khi bật attention loss, CSV cần thêm cột `edit_mask`, hoặc HDF5 cần chứa `edit_mask`.
+
+## Chạy train
+
+```python
+!python collab/train.py --dry-run
+!python collab/train.py
+```
+
+Có thể đổi `train.max_steps`, `train.batch_size`, `train.limit`, `train.device`, `train.progress`, `train.no_compile`, ba kích thước ảnh và tùy chọn attention loss trong YAML. Các giá trị `null` kế thừa model config hoặc mặc định của trainer. Dùng `--run-config` để chọn một file cấu hình chạy khác. Đặt tham số CLI của trainer sau `--` để ghi đè cho một lần chạy.
+
+```python
+!python collab/train.py -- --max-steps 1 --no-compile --output /content/sana-vton-smoke
+```
+
+Trainer ghi `latest.pt` và biểu đồ loss vào `output`. Khi bật attention loss, trainer lưu thêm `flow_loss.png` và `attention_loss.png`. Đặt `output` trên Drive nếu muốn giữ kết quả sau khi runtime kết thúc. [Lưu và đọc file trên Colab](https://colab.research.google.com/notebooks/io.ipynb)
+
+Để train tiếp, đặt `model_config: null`, điền `init_from` bằng đường dẫn `latest.pt` và đặt `train.max_steps` bằng số bước muốn chạy thêm. Trainer lấy cấu hình từ checkpoint và khởi tạo optimizer mới, giống `sana_vton.train --init-from`.

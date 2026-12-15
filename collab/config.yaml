@@ -1,0 +1,30 @@
+# Đường dẫn tương đối tính từ thư mục gốc repo.
+model_config: sana_vton/configs/sana_600m_512x1024_vton_curvton1000.yaml
+# Khởi tạo LoRA mới từ backbone SANA pretrained trong model_config.
+init_from: null
+native_checkpoint: null  # Đường dẫn checkpoint NVlabs .pth nếu dùng
+
+data:
+  # Đường dẫn HDF5 trên Drive, trong runtime, hoặc URL tải trực tiếp file HDF5.
+  latent_cache: /content/drive/MyDrive/sana-vton/data/latent_cache.h5
+  # Train từ ảnh: đặt latent_cache thành null và điền đường dẫn CSV tại đây.
+  # Nếu điền cả hai, train.py đối chiếu hash của CSV với cache.
+  manifest: null
+  download_dir: /content/sana-vton-cache
+
+output: /content/drive/MyDrive/sana-vton/checkpoints/curvton-1000-learnable-stream
+hf_home: null  # Có thể trỏ tới nơi lưu cache trọng số Hugging Face
+
+# null kế thừa giá trị từ model config hoặc checkpoint.
+train:
+  device: cuda
+  progress: log
+  max_steps: null       # Số step chạy trong lần gọi này
+  batch_size: null
+  limit: null           # Lấy N dòng đầu từ cache hoặc manifest
+  noisy_size: null      # WIDTHxHEIGHT, ví dụ 512x1024
+  person_size: null
+  garment_size: null
+  no_compile: false     # true để tắt torch.compile
+  attention_loss: null  # true để bật, false để tắt
+  attention_loss_weight: null

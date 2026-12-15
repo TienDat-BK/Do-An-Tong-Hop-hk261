@@ -1,8 +1,10 @@
 base_model: Efficient-Large-Model/Sana_600M_512px_diffusers
 checkpoint_variant: fp16
 vae_model: mit-han-lab/dc-ae-f32c32-sana-1.1-diffusers
-height: 512
-width: 512
+image_sizes:
+  noisy: {height: 512, width: 512}
+  person: {height: 512, width: 512}
+  garment: {height: 512, width: 512}
 num_timesteps: 1000
 flow_shift: 3.0
 seed: 42
