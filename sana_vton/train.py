@@ -1,8 +1,10 @@
 """Fine-tune the SANA VTON denoiser using flow matching."""
 
 import argparse
+import csv
 import math
 import sys
+from contextlib import nullcontext
 from functools import partial
 from pathlib import Path
 from shutil import get_terminal_size
@@ -12,6 +14,7 @@ import numpy as np
 import torch
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
+from torch._functorch import config as functorch_config
 from torch.nn import functional as F
 from torch.utils.data import DataLoader
 from tqdm.auto import tqdm
@@ -39,6 +42,8 @@ from .runtime import (
     set_image_sizes,
     validate_image_size,
 )
+
+COMPILE_MODES = ("default", "reduce-overhead", "max-autotune-no-cudagraphs", "max-autotune")
 
 
 def flow_loss(model, batch):
@@ -92,17 +97,20 @@ def prepare_latent_dataset(data, vae, device):
     return LatentTryOnDataset(latent_banks, rows, edit_masks), len(path_indices)
 
 
-def save_loss_plot(path, start_step, losses, *, loss_label):
-    steps = np.arange(start_step + 1, start_step + len(losses) + 1)
+def save_loss_plot(path, steps, losses, *, loss_label):
+    steps = np.asarray(steps)
+    losses = np.asarray(losses, dtype=float)
     figure = Figure(figsize=(8, 4.5), layout="constrained")
     FigureCanvasAgg(figure)
     axes = figure.subplots()
-    axes.plot(steps, losses, color="#4477AA", alpha=0.65, marker="o" if len(losses) == 1 else None,
+    show_markers = len(losses) == 1 or np.isnan(losses).any()
+    axes.plot(steps, losses, color="#4477AA", alpha=0.65, marker="o" if show_markers else None, markersize=3,
               label="Per-step loss")
     window = 20
     if len(losses) >= window:
         smoothed = np.convolve(losses, np.ones(window) / window, mode="valid")
-        axes.plot(steps[window - 1:], smoothed, color="#AA3377", linewidth=2, label="20-step mean")
+        if np.isfinite(smoothed).any():
+            axes.plot(steps[window - 1:], smoothed, color="#AA3377", linewidth=2, label="20-step mean")
     axes.set(xlabel="Training step", ylabel=loss_label, title="VTON training loss")
     axes.xaxis.get_major_locator().set_params(integer=True)
     axes.grid(alpha=0.25)
@@ -112,10 +120,31 @@ def save_loss_plot(path, start_step, losses, *, loss_label):
     pending.replace(path)
 
 
+def save_loss_history(output, history, *, show_attention_loss):
+    csv_path = output / "loss_history.csv"
+    pending = csv_path.with_suffix(".tmp.csv")
+    with pending.open("w", newline="", encoding="utf-8") as stream:
+        fields = ("step", "loss", "flow_loss", "attention_loss", "attention_loss_weight")
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(history)
+    pending.replace(csv_path)
+
+    steps = [row["step"] for row in history]
+    total_label = "Total loss" if any(row["attention_loss"] is not None for row in history) else "Flow MSE"
+    save_loss_plot(output / "loss.png", steps, [row["loss"] for row in history], loss_label=total_label)
+    if show_attention_loss:
+        save_loss_plot(output / "flow_loss.png", steps, [row["flow_loss"] for row in history], loss_label="Flow MSE")
+        save_loss_plot(output / "attention_loss.png", steps, [row["attention_loss"] for row in history],
+                       loss_label="Attention loss (before weighting)")
+
+
 def train(config, manifest, output, device, max_steps, limit=None, progress="auto", initial_checkpoint=None,
-          *, latent_cache=None):
+          *, latent_cache=None, timing_warmup_steps=None):
     if max_steps < 1 or (limit is not None and limit < 1):
         raise ValueError("max_steps and limit must be positive.")
+    if timing_warmup_steps is not None and not 0 <= timing_warmup_steps < max_steps:
+        raise ValueError("timing_warmup_steps must be non-negative and less than max_steps.")
     if config["num_timesteps"] < 2 or config["flow_shift"] <= 0:
         raise ValueError("num_timesteps must be at least 2 and flow_shift must be positive.")
     if config["log_every"] < 1 or config["save_every"] < 1:
@@ -129,9 +158,20 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
             raise ValueError("attention_loss_weight must be finite and non-negative.")
     start_step = initial_checkpoint["step"] if initial_checkpoint is not None else 0
     end_step = start_step + max_steps
+    loss_history = list(initial_checkpoint.get("loss_history", ())) if initial_checkpoint is not None else []
+    if loss_history:
+        print(f"Loaded loss history through step {loss_history[-1]['step']}.", flush=True)
+    elif start_step:
+        print(f"Checkpoint has no loss history. Recording loss from step {start_step + 1}.", flush=True)
     torch.manual_seed(config["seed"] + start_step)
     sizes = get_image_sizes(config)
     cuda = device.type == "cuda"
+    compile_scope = config.get("compile_scope", "mix-ffn") if cuda and config.get("compile", False) else None
+    if compile_scope not in (None, "mix-ffn", "model"):
+        raise ValueError("compile_scope must be 'mix-ffn' or 'model'.")
+    compile_mode = config.get("compile_mode", "default")
+    if compile_scope is not None and compile_mode not in COMPILE_MODES:
+        raise ValueError(f"compile_mode must be one of {', '.join(COMPILE_MODES)}.")
     workers = 1 if config.get("num_workers", 1) > 0 else 0
     if latent_cache is None:
         data = TryOnDataset(
@@ -183,11 +223,12 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
     if initial_checkpoint is not None:
         restore_training_weights(model, initial_checkpoint["weights"])
         print(f"Loaded weights at step {start_step}. Training through step {end_step} with a new optimizer.", flush=True)
-    compile_blocks = cuda and config.get("compile", False)
-    if compile_blocks:
+    if compile_scope == "model":
+        model.compile(mode=compile_mode, dynamic=False)
+    elif compile_scope == "mix-ffn":
         # Compile each shared-shape Mix-FFN. Keep attention eager for stable FP16 gradients.
         for block in model.blocks:
-            block.ff.compile(dynamic=False)
+            block.ff.compile(mode=compile_mode, dynamic=False)
     trainable = [parameter for parameter in model.parameters() if parameter.requires_grad]
     optimizer = torch.optim.AdamW(trainable, lr=config["learning_rate"])
     scaler = torch.amp.GradScaler("cuda", init_scale=1024.0, enabled=cuda)
@@ -197,7 +238,8 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
     print(
         f"Backbone dtype: {model.patch_embed.proj.weight.dtype}. "
         f"Trainable dtype: {trainable[0].dtype}. AMP: {'fp16' if cuda else 'off'}. "
-        f"Mix-FFN compile: {compile_blocks}. Non-blocking uploads: {cuda}. "
+        f"Compile scope: {compile_scope or 'off'}. Compile mode: {compile_mode if compile_scope else 'off'}. "
+        f"Non-blocking uploads: {cuda}. "
         f"Gradient checkpointing: {model.gradient_checkpointing}.",
         flush=True,
     )
@@ -205,24 +247,18 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
     if cuda:
         torch.cuda.reset_peak_memory_stats(device)
     updates = 0
-    losses = []
-    flow_losses = []
-    attention_losses = []
     output = Path(output)
-    plots = [(output / "loss.png", losses, "Flow MSE")]
-    if attention_loss_weight is not None:
-        plots = [
-            (output / "loss.png", losses, "Flow MSE + weighted attention loss"),
-            (output / "flow_loss.png", flow_losses, "Flow MSE"),
-            (output / "attention_loss.png", attention_losses, "Attention loss (before weighting)"),
-        ]
-    first_step_seconds = 0.0
-    later_step_seconds = 0.0
+    step_times = []
+    benchmark_cuda = cuda and timing_warmup_steps is not None
     show_bar = progress == "bar" or (progress == "auto" and sys.stderr.isatty())
     columns, rows = get_terminal_size(fallback=(100, 24))
     # Keep both losses ahead of the progress bar and timing fields on narrow terminals.
     attention_bar_format = "{n_fmt}/{total_fmt}{postfix} |{bar}| [{elapsed}<{remaining}, {rate_fmt}]"
-    with tqdm(
+    # AOTAutograd must trace the same autocast context as the actual backward pass.
+    backward_autocast = (
+        functorch_config.patch(backward_pass_autocast="off") if compile_scope == "model" else nullcontext()
+    )
+    with backward_autocast, tqdm(
         total=max_steps, desc="Training", unit="step", ncols=columns, nrows=max(rows, 2), disable=not show_bar,
         bar_format=attention_bar_format if attention_loss_weight is not None else None,
     ) as bar:
@@ -242,16 +278,21 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
                 )
                 loss = flow_mse if attention_loss is None else flow_mse + attention_loss_weight * attention_loss
             if attention_loss is None:
-                loss_value = loss.item()
+                loss_value = flow_value = loss.item()
+                attention_value = None
             else:
                 loss_value, flow_value, attention_value = torch.stack(
                     (loss.detach(), flow_mse.detach(), attention_loss.detach())
                 ).tolist()
-                flow_losses.append(flow_value)
-                attention_losses.append(attention_value)
             if not math.isfinite(loss_value):
                 raise FloatingPointError(f"Non-finite loss at step {step}.")
-            losses.append(loss_value)
+            loss_history.append({
+                "step": step,
+                "loss": loss_value,
+                "flow_loss": flow_value,
+                "attention_loss": attention_value,
+                "attention_loss_weight": attention_loss_weight,
+            })
             scaler.scale(loss).backward()
             scaler.unscale_(optimizer)
             grad_norm = torch.nn.utils.clip_grad_norm_(trainable, config["gradient_clip"])
@@ -266,33 +307,42 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
                 bar.write(f"step {step}: AMP skipped the update after gradient overflow.")
             if show_bar or local_step == 1 or step % config["log_every"] == 0 or step == end_step:
                 metrics = {"loss": f"{loss_value:.5f}"}
-                if attention_loss is not None:
-                    metrics["attention_loss"] = f"{attention_losses[-1]:.5f}"
+                if attention_value is not None:
+                    metrics["attention_loss"] = f"{attention_value:.5f}"
                 if show_bar:
                     bar.set_postfix(metrics, refresh=False)
                 else:
                     values = " ".join(f"{key}={value}" for key, value in metrics.items())
                     print(f"step {step}/{end_step} {values}", flush=True)
-            elapsed = perf_counter() - step_started
-            if local_step == 1:
-                first_step_seconds = elapsed
-            else:
-                later_step_seconds += elapsed
+            if benchmark_cuda:
+                torch.cuda.synchronize(device)
+            step_times.append(perf_counter() - step_started)
             if updates and (step % config["save_every"] == 0 or step == end_step):
-                save_training_weights(output / "latest.pt", model, config, step)
-                for path, values, label in plots:
-                    save_loss_plot(path, start_step, values, loss_label=label)
-                bar.write(f"Saved checkpoint and loss plots at step {step} to {output}.")
+                save_training_weights(output / "latest.pt", model, config, step, loss_history=loss_history)
+                save_loss_history(output, loss_history, show_attention_loss=attention_loss_weight is not None)
+                bar.write(f"Saved checkpoint, loss history and plots at step {step} to {output}.")
             bar.update()
             step_started = perf_counter()
     if not updates:
         raise FloatingPointError("AMP skipped all parameter updates.")
-    print(f"First step: {first_step_seconds:.3f} s.", flush=True)
-    if max_steps > 1:
-        print(f"Mean after first step: {later_step_seconds / (max_steps - 1):.3f} s/step.", flush=True)
+    print(f"Optimizer updates: {updates}/{max_steps}.", flush=True)
+    print(f"First step: {step_times[0]:.3f} s.", flush=True)
+    if timing_warmup_steps is not None:
+        measured = step_times[timing_warmup_steps:]
+        median, p95 = np.percentile(measured, (50, 95))
+        print(
+            f"After {timing_warmup_steps} warm-up steps ({len(measured)} measured): "
+            f"mean {np.mean(measured):.3f}, median {median:.3f}, p95 {p95:.3f} s/step.",
+            flush=True,
+        )
+    elif max_steps > 1:
+        print(f"Mean after first step: {np.mean(step_times[1:]):.3f} s/step.", flush=True)
     if cuda:
         memory_mib = torch.cuda.max_memory_allocated(device) / 2**20
         print(f"Peak CUDA allocation: {memory_mib:.0f} MiB.", flush=True)
+        if benchmark_cuda:
+            reserved_mib = torch.cuda.max_memory_reserved(device) / 2**20
+            print(f"Peak CUDA reserved: {reserved_mib:.0f} MiB.", flush=True)
 
 
 def parse_image_size(value):
@@ -321,7 +371,15 @@ def main(*, disable_stream_embedding=False):
         parser.add_argument(f"--{stream}-size", type=parse_image_size, metavar="WIDTHxHEIGHT",
                             help=f"Override the {stream} image size in the config or checkpoint")
     parser.add_argument("--device", choices=("cpu", "cuda"))
+    parser.add_argument(
+        "--compile-scope", choices=("mix-ffn", "model"),
+        help="Enable torch.compile for the Mix-FFN modules or the whole denoiser on CUDA",
+    )
+    parser.add_argument("--compile-mode", choices=COMPILE_MODES, help="Enable torch.compile with this Inductor mode")
     parser.add_argument("--no-compile", action="store_true", help="Train without torch.compile")
+    parser.add_argument(
+        "--timing-warmup-steps", type=int, help="Skip this many initial steps when reporting benchmark timings",
+    )
     parser.add_argument(
         "--gradient-checkpointing", action=argparse.BooleanOptionalAction,
         help="Override gradient checkpointing from the config or checkpoint",
@@ -352,6 +410,12 @@ def main(*, disable_stream_embedding=False):
         if override is not None:
             sizes[stream] = override
     set_image_sizes(config, sizes)
+    if args.compile_scope is not None:
+        config["compile_scope"] = args.compile_scope
+    if args.compile_mode is not None:
+        config["compile_mode"] = args.compile_mode
+    if args.compile_scope is not None or args.compile_mode is not None:
+        config["compile"] = True
     if args.no_compile:
         config["compile"] = False
     if args.gradient_checkpointing is not None:
@@ -366,7 +430,7 @@ def main(*, disable_stream_embedding=False):
         config["native_checkpoint"] = str(args.native_checkpoint.resolve())
     steps = config["max_steps"] if args.max_steps is None else args.max_steps
     train(config, args.manifest, args.output, resolve_device(args.device), steps, args.limit,
-          args.progress, initial_checkpoint, latent_cache=args.latent_cache)
+          args.progress, initial_checkpoint, latent_cache=args.latent_cache, timing_warmup_steps=args.timing_warmup_steps)
 
 
 if __name__ == "__main__":

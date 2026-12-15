@@ -39,7 +39,10 @@ Có thể đổi `train.max_steps`, `train.batch_size`, `train.limit`, `train.de
 ```
 
 Dùng `--gradient-checkpointing` hoặc `--no-gradient-checkpointing` sau `--` để bật hoặc tắt gradient checkpointing cho lượt chạy.
+Dùng `--compile-scope model` sau `--` để compile toàn bộ denoiser trên CUDA, hoặc `--compile-scope mix-ffn` để compile các khối Mix‑FFN. Dùng `--compile-mode` để chọn mode Inductor, mặc định là `default`. Dùng `--no-compile` để tắt.
 
-Trainer ghi đè `latest.pt` và `loss.png` trong `output` tại mỗi mốc `save_every` và ở step cuối. Khi bật attention loss, `flow_loss.png` và `attention_loss.png` cũng được cập nhật cùng mốc. Model config CURVTON 1.000 ảnh đặt `save_every: 100`. Đặt `output` trên Drive nếu muốn giữ kết quả sau khi runtime kết thúc. [Lưu và đọc file trên Colab](https://colab.research.google.com/notebooks/io.ipynb)
+Thêm `--max-steps 30 --timing-warmup-steps 10` sau `--` để đo 20 step sau warm-up. Cả 30 step đều train và được ghi vào lịch sử loss.
 
-Để train tiếp, truyền `--init-from /duong/dan/latest.pt` trước `--`, hoặc đặt `model_config: null` và điền `init_from` trong YAML. Dùng `--max-steps` sau `--` hoặc `train.max_steps` trong YAML để chọn số bước chạy thêm. Trainer lấy cấu hình từ checkpoint và khởi tạo optimizer mới.
+Trainer cập nhật `latest.pt`, `loss_history.csv` và `loss.png` trong `output` tại mỗi mốc `save_every` và ở step cuối. Khi bật attention loss, `flow_loss.png` và `attention_loss.png` cũng được cập nhật cùng mốc. Model config CURVTON 1.000 ảnh đặt `save_every: 100`. Đặt `output` trên Drive nếu muốn giữ kết quả sau khi runtime kết thúc. [Lưu và đọc file trên Colab](https://colab.research.google.com/notebooks/io.ipynb)
+
+Để train tiếp, truyền `--init-from /duong/dan/latest.pt` trước `--`, hoặc đặt `model_config: null` và điền `init_from` trong YAML. Dùng `--max-steps` sau `--` hoặc `train.max_steps` trong YAML để chọn số bước chạy thêm. Trainer lấy cấu hình và lịch sử loss từ checkpoint rồi khởi tạo optimizer mới. Với checkpoint cũ chưa có lịch sử, trainer ghi loss kể từ step train tiếp đầu tiên.

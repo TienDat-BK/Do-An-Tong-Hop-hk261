@@ -1,3 +1,4 @@
+import csv
 import subprocess
 import sys
 import tempfile
@@ -229,6 +230,13 @@ class PipelineTest(unittest.TestCase):
                 plot.verify()
             saved = torch.load(root / "latest.pt", weights_only=True)
             self.assertEqual(saved["step"], 1)
+            only_loss, = saved["loss_history"]
+            self.assertEqual(only_loss["step"], 1)
+            self.assertEqual(only_loss["loss"], only_loss["flow_loss"])
+            self.assertIsNone(only_loss["attention_loss"])
+            with (root / "loss_history.csv").open(newline="") as stream:
+                only_row, = csv.DictReader(stream)
+            self.assertEqual(only_row["attention_loss"], "")
             self.assertEqual(saved["config"]["image_sizes"], dict.fromkeys(
                 ("noisy", "person", "garment"), {"height": 32, "width": 64}
             ))
@@ -247,7 +255,7 @@ class PipelineTest(unittest.TestCase):
             legacy_checkpoint = root / "legacy.pt"
             legacy_config = {**saved["config"], "height": 32, "width": 64}
             legacy_config.pop("image_sizes")
-            torch.save({**saved, "config": legacy_config}, legacy_checkpoint)
+            torch.save({"weights": saved["weights"], "config": legacy_config, "step": saved["step"]}, legacy_checkpoint)
             continuation = subprocess.run(
                 [sys.executable, "-m", "sana_vton.train", "--init-from", str(legacy_checkpoint),
                  "--manifest", str(masked_manifest), "--output", str(continued), "--max-steps", "1", "--device", "cpu",
@@ -256,6 +264,7 @@ class PipelineTest(unittest.TestCase):
                 check=True, capture_output=True, text=True,
             )
             self.assertIn("step 2/2 loss=", continuation.stdout)
+            self.assertIn("Checkpoint has no loss history. Recording loss from step 2.", continuation.stdout)
             self.assertIn("Encoded 3 unique image/size pairs for 1 examples in", continuation.stdout)
             self.assertIn("Latents: noisy (4, 4, 2, 1), person (4, 4, 1, 2), garment (4, 4, 1, 1)", continuation.stdout)
             self.assertIn("Joint tokens per sample: 5", continuation.stdout)
@@ -267,6 +276,9 @@ class PipelineTest(unittest.TestCase):
                     plot.verify()
             updated = torch.load(continued / "latest.pt", weights_only=True)
             self.assertEqual(updated["step"], 2)
+            previous_loss, = updated["loss_history"]
+            self.assertEqual(previous_loss["step"], 2)
+            self.assertEqual(previous_loss["attention_loss_weight"], 0.25)
             self.assertEqual(updated["config"]["image_sizes"], {
                 "noisy": {"height": 64, "width": 32},
                 "person": {"height": 32, "width": 64},
@@ -277,6 +289,28 @@ class PipelineTest(unittest.TestCase):
             torch.testing.assert_close(updated["weights"]["stream_embedding"], saved["weights"]["stream_embedding"])
             adapter = "blocks.0.attn1.to_v.lora_up.weight"
             self.assertFalse(torch.equal(updated["weights"][adapter], saved["weights"][adapter]))
+
+            resumed = subprocess.run(
+                [sys.executable, "-m", "sana_vton.train", "--init-from", str(continued / "latest.pt"),
+                 "--manifest", str(masked_manifest), "--output", str(continued), "--max-steps", "2", "--device", "cpu",
+                 "--attention-loss-weight", "0.5"],
+                check=True, capture_output=True, text=True,
+            )
+            self.assertIn("Loaded loss history through step 2.", resumed.stdout)
+            final = torch.load(continued / "latest.pt", weights_only=True)
+            self.assertEqual(final["step"], 4)
+            self.assertEqual(final["loss_history"][0], previous_loss)
+            with (continued / "loss_history.csv").open(newline="") as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertEqual([int(row["step"]) for row in rows], [2, 3, 4])
+            self.assertEqual([float(row["attention_loss_weight"]) for row in rows], [0.25, 0.5, 0.5])
+            for row, stored in zip(rows, final["loss_history"], strict=True):
+                for field in ("loss", "flow_loss", "attention_loss"):
+                    self.assertEqual(float(row[field]), stored[field])
+            for filename in expected_plots:
+                with Image.open(continued / filename) as plot:
+                    plot.verify()
+
             result = root / "tryon.png"
             subprocess.run(
                 [sys.executable, "-m", "sana_vton.inference", "--checkpoint", str(continued / "latest.pt"),

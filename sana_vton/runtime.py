@@ -91,7 +91,7 @@ def decode(vae, latents):
     return vae.decode(latents.to(vae.dtype) / vae.config.scaling_factor).sample
 
 
-def save_training_weights(path, model, config, step):
+def save_training_weights(path, model, config, step, *, loss_history=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = path.with_name(path.name + ".tmp")
@@ -103,7 +103,10 @@ def save_training_weights(path, model, config, step):
     }
     saved_config = dict(config)
     set_image_sizes(saved_config, get_image_sizes(config))
-    torch.save({"weights": weights, "config": saved_config, "step": step}, pending)
+    checkpoint = {"weights": weights, "config": saved_config, "step": step}
+    if loss_history is not None:
+        checkpoint["loss_history"] = loss_history
+    torch.save(checkpoint, pending)
     pending.replace(path)
 
 
