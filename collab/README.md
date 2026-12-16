@@ -51,4 +51,16 @@ Dùng `--full-attention` sau `--` để cập nhật trực tiếp trọng số 
 
 Trainer cập nhật `latest.pt`, `loss_history.csv` và `loss.png` trong `output` tại mỗi mốc `save_every` và ở step cuối. Khi bật attention loss, `flow_loss.png` và `attention_loss.png` cũng được cập nhật cùng mốc. Model config CURVTON 1.000 ảnh đặt `save_every: 100`. Đặt `output` trên Drive nếu muốn giữ kết quả sau khi runtime kết thúc. [Lưu và đọc file trên Colab](https://colab.research.google.com/notebooks/io.ipynb)
 
+Để bật validation, upload `val_latent_cache.h5` lên Drive rồi truyền các cờ sau.
+
+```python
+!python collab/train.py -- \
+  --validate \
+  --validate-every 200 \
+  --validation-inference-steps 20 \
+  --validation-cache /content/drive/MyDrive/sana-vton/data/val_latent_cache.h5
+```
+
+Có thể đặt các giá trị tương ứng trong `data.validation_cache`, `train.validate`, `train.validate_every` và `train.validation_inference_steps`. Mỗi mốc dùng cùng noise và timestep để đo Flow MSE và attention localization trên cache riêng có mask. Validation cũng lưu ảnh try-on trong `validation/step_<step>/` và đo MSE giữa latent sinh ra và latent target. Cả hai lượt train có hoặc không có attention loss đều hỗ trợ validation. Checkpoint lưu `validation_history` riêng và trainer xuất `validation_history.csv`. Các plot train hiển thị thêm giá trị validation ở đúng step. Đường total validation dùng hệ số attention của từng mốc, còn plot attention hiển thị loss trước khi nhân hệ số.
+
 Để train tiếp, truyền `--init-from /duong/dan/latest.pt` trước `--`, hoặc đặt `model_config: null` và điền `init_from` trong YAML. Dùng `--max-steps` sau `--` hoặc `train.max_steps` trong YAML để chọn số bước chạy thêm. Trainer lấy cấu hình và lịch sử loss từ checkpoint rồi khởi tạo optimizer mới. Với checkpoint cũ chưa có lịch sử, trainer ghi loss kể từ step train tiếp đầu tiên.

@@ -19,6 +19,7 @@ DEFAULT_CONFIG = ROOT / "collab/config.yaml"
 TRAIN_VALUE_OPTIONS = (
     "device", "progress", "max_steps", "batch_size", "limit", "learning_rate",
     "noisy_size", "person_size", "garment_size", "attention_loss_weight",
+    "validate_every", "validation_inference_steps",
 )
 
 
@@ -70,8 +71,8 @@ def build_command(config, *, dry_run, init_from_override=None):
     config = read_mapping(config, "run config", {
         "model_config", "init_from", "native_checkpoint", "data", "output", "hf_home", "train",
     })
-    data = read_mapping(config.get("data", {}), "data", {"manifest", "latent_cache", "download_dir"})
-    train = read_mapping(config.get("train", {}), "train", {*TRAIN_VALUE_OPTIONS, "attention_loss", "no_compile"})
+    data = read_mapping(config.get("data", {}), "data", {"manifest", "latent_cache", "validation_cache", "download_dir"})
+    train = read_mapping(config.get("train", {}), "train", {*TRAIN_VALUE_OPTIONS, "attention_loss", "no_compile", "validate"})
 
     model_config, init_from = config.get("model_config"), config.get("init_from")
     if init_from_override is not None:
@@ -94,19 +95,22 @@ def build_command(config, *, dry_run, init_from_override=None):
 
     if data.get("manifest"):
         command.extend(["--manifest", str(input_file(data["manifest"], "Manifest"))])
-    if data.get("latent_cache"):
-        directory = repo_path(data.get("download_dir") or "/content/sana-vton-cache")
-        cache = resolve_latent_cache(data["latent_cache"], directory, dry_run=dry_run)
-        command.extend(["--latent-cache", str(cache)])
+    directory = repo_path(data.get("download_dir") or "/content/sana-vton-cache")
+    for key in ("latent_cache", "validation_cache"):
+        if data.get(key):
+            cache = resolve_latent_cache(data[key], directory, dry_run=dry_run)
+            command.extend([f"--{key.replace('_', '-')}", str(cache)])
 
     for key in TRAIN_VALUE_OPTIONS:
         if train.get(key) is not None:
             command.extend([f"--{key.replace('_', '-')}", str(train[key])])
-    for key in ("attention_loss", "no_compile"):
+    for key in ("attention_loss", "no_compile", "validate"):
         if train.get(key) is not None and type(train[key]) is not bool:
             raise ValueError(f"train.{key} must be true, false, or null.")
     if train.get("attention_loss") is not None:
         command.append("--attention-loss" if train["attention_loss"] else "--no-attention-loss")
+    if train.get("validate") is not None:
+        command.append("--validate" if train["validate"] else "--no-validate")
     if train.get("no_compile"):
         command.append("--no-compile")
     return command

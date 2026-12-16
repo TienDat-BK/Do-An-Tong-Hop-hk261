@@ -110,12 +110,12 @@ class FullBatchSampler(Sampler):
             yield list(islice(examples, self.batch_size))
 
 
-def make_flow_inputs(target, num_timesteps, flow_shift):
+def make_flow_inputs(target, num_timesteps, flow_shift, *, generator=None):
     # Match SANA's logit-normal sampling and shifted discrete flow schedule.
-    indices = (torch.randn(target.shape[0], device=target.device).sigmoid() * num_timesteps).long()
+    indices = (torch.randn(target.shape[0], device=target.device, generator=generator).sigmoid() * num_timesteps).long()
     sigmas = indices.float() / num_timesteps
     sigmas = flow_shift * sigmas / (1 + (flow_shift - 1) * sigmas)
-    noise = torch.randn_like(target)
+    noise = torch.randn(target.shape, device=target.device, dtype=target.dtype, generator=generator)
     noisy = torch.lerp(target, noise, sigmas[:, None, None, None])
     return noisy, (sigmas * num_timesteps).long(), noise - target
 

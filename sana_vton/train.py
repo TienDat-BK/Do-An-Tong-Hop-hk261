@@ -103,21 +103,26 @@ def prepare_latent_dataset(data, vae, device):
     return LatentTryOnDataset(latent_banks, rows, edit_masks), len(path_indices)
 
 
-def save_loss_plot(path, steps, losses, *, loss_label):
+def save_loss_plot(path, steps, losses, *, loss_label, validation=False, validation_points=()):
     steps = np.asarray(steps)
     losses = np.asarray(losses, dtype=float)
     figure = Figure(figsize=(8, 4.5), layout="constrained")
     FigureCanvasAgg(figure)
     axes = figure.subplots()
-    show_markers = len(losses) == 1 or np.isnan(losses).any()
+    show_markers = validation or len(losses) == 1 or np.isnan(losses).any()
     axes.plot(steps, losses, color="#4477AA", alpha=0.65, marker="o" if show_markers else None, markersize=3,
-              label="Per-step loss")
+              label="Validation loss" if validation else "Per-step loss")
     window = 20
-    if len(losses) >= window:
+    if not validation and len(losses) >= window:
         smoothed = np.convolve(losses, np.ones(window) / window, mode="valid")
         if np.isfinite(smoothed).any():
             axes.plot(steps[window - 1:], smoothed, color="#AA3377", linewidth=2, label="20-step mean")
-    axes.set(xlabel="Training step", ylabel=loss_label, title="VTON training loss")
+    if validation_points:
+        validation_steps, validation_losses = zip(*validation_points, strict=True)
+        axes.plot(validation_steps, validation_losses, color="#00784E", marker="D", markersize=5,
+                  linewidth=1.8, label="Validation", zorder=4)
+    axes.set(xlabel="Training step", ylabel=loss_label,
+             title="VTON validation loss" if validation else "VTON training loss")
     axes.xaxis.get_major_locator().set_params(integer=True)
     axes.grid(alpha=0.25)
     axes.legend()
@@ -126,7 +131,7 @@ def save_loss_plot(path, steps, losses, *, loss_label):
     pending.replace(path)
 
 
-def save_loss_history(output, history, *, show_attention_loss):
+def save_loss_history(output, history, *, show_attention_loss, validation_history=()):
     csv_path = output / "loss_history.csv"
     pending = csv_path.with_suffix(".tmp.csv")
     with pending.open("w", newline="", encoding="utf-8") as stream:
@@ -138,15 +143,41 @@ def save_loss_history(output, history, *, show_attention_loss):
 
     steps = [row["step"] for row in history]
     total_label = "Total loss" if any(row["attention_loss"] is not None for row in history) else "Flow MSE"
-    save_loss_plot(output / "loss.png", steps, [row["loss"] for row in history], loss_label=total_label)
+    weights_by_step = {row["step"]: row["attention_loss_weight"] for row in history}
+    validation_total = [
+        (row["step"], row["flow_mse"] + (weights_by_step[row["step"]] or 0.0) * row["attention_loss"])
+        for row in validation_history if row["step"] in weights_by_step
+    ]
+    save_loss_plot(output / "loss.png", steps, [row["loss"] for row in history],
+                   loss_label=total_label, validation_points=validation_total)
     if show_attention_loss:
-        save_loss_plot(output / "flow_loss.png", steps, [row["flow_loss"] for row in history], loss_label="Flow MSE")
+        save_loss_plot(output / "flow_loss.png", steps, [row["flow_loss"] for row in history],
+                       loss_label="Flow MSE",
+                       validation_points=[(row["step"], row["flow_mse"]) for row in validation_history])
         save_loss_plot(output / "attention_loss.png", steps, [row["attention_loss"] for row in history],
-                       loss_label="Attention loss (before weighting)")
+                       loss_label="Attention loss (before weighting)",
+                       validation_points=[(row["step"], row["attention_loss"]) for row in validation_history])
+
+
+def save_validation_history(output, history):
+    path = output / "validation_history.csv"
+    pending = path.with_suffix(".tmp.csv")
+    with pending.open("w", newline="", encoding="utf-8") as stream:
+        fields = ("step", "flow_mse", "attention_loss", "attention_mse", "sample_latent_mse")
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(history)
+    pending.replace(path)
+    steps = [row["step"] for row in history]
+    save_loss_plot(output / "validation_flow_mse.png", steps, [row["flow_mse"] for row in history],
+                   loss_label="Flow MSE", validation=True)
+    save_loss_plot(output / "validation_attention_loss.png", steps, [row["attention_loss"] for row in history],
+                   loss_label="Attention localization loss", validation=True)
 
 
 def train(config, manifest, output, device, max_steps, limit=None, progress="auto", initial_checkpoint=None,
-          *, latent_cache=None, timing_warmup_steps=None):
+          *, latent_cache=None, timing_warmup_steps=None, validation_cache=None, validate_every=200,
+          validation_inference_steps=20):
     if max_steps < 1 or (limit is not None and limit < 1):
         raise ValueError("max_steps and limit must be positive.")
     if timing_warmup_steps is not None and not 0 <= timing_warmup_steps < max_steps:
@@ -168,12 +199,29 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
     start_step = initial_checkpoint["step"] if initial_checkpoint is not None else 0
     end_step = start_step + max_steps
     loss_history = list(initial_checkpoint.get("loss_history", ())) if initial_checkpoint is not None else []
+    validation_history = list(initial_checkpoint.get("validation_history", ())) if initial_checkpoint is not None else []
     if loss_history:
         print(f"Loaded loss history through step {loss_history[-1]['step']}.", flush=True)
     elif start_step:
         print(f"Checkpoint has no loss history. Recording loss from step {start_step + 1}.", flush=True)
+    if validation_history:
+        print(f"Loaded validation history through step {validation_history[-1]['step']}.", flush=True)
     torch.manual_seed(config["seed"] + start_step)
     sizes = get_image_sizes(config)
+    validation = None
+    if validation_cache is not None:
+        from .validation import TryOnValidation
+
+        if validate_every < 1 or validation_inference_steps < 1:
+            raise ValueError("Validation interval and inference step count must be positive.")
+        if latent_cache is not None and Path(validation_cache).samefile(latent_cache):
+            raise ValueError("Use a held-out validation cache distinct from the training cache.")
+        validation = TryOnValidation(validation_cache, config, device, validation_inference_steps)
+        print(
+            f"Validation: {len(validation.data)} examples, {validation.mask_count} valid masks, "
+            f"every {validate_every} training steps, {validation_inference_steps} inference steps.",
+            flush=True,
+        )
     cuda = device.type == "cuda"
     compile_scope = config.get("compile_scope", "mix-ffn") if cuda and config.get("compile", False) else None
     if compile_scope not in (None, "mix-ffn", "model"):
@@ -361,9 +409,25 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
             if benchmark_cuda:
                 torch.cuda.synchronize(device)
             step_times.append(perf_counter() - step_started)
-            if updates and (step % config["save_every"] == 0 or step == end_step):
-                save_training_weights(output / "latest.pt", model, config, step, loss_history=loss_history)
-                save_loss_history(output, loss_history, show_attention_loss=attention_loss_weight is not None)
+            validated = validation is not None and updates and step % validate_every == 0
+            if validated:
+                optimizer.zero_grad(set_to_none=True)
+                bar.write(f"Running validation at step {step}...")
+                values = validation.run(model, output, step)
+                validation_history.append(values)
+                metrics = " ".join(f"{key}={value:.5f}" for key, value in values.items() if key != "step")
+                bar.write(f"validation step {step} {metrics}")
+            if updates and (validated or step % config["save_every"] == 0 or step == end_step):
+                save_training_weights(
+                    output / "latest.pt", model, config, step, loss_history=loss_history,
+                    validation_history=validation_history or None,
+                )
+                save_loss_history(
+                    output, loss_history, show_attention_loss=attention_loss_weight is not None,
+                    validation_history=validation_history,
+                )
+                if validation_history:
+                    save_validation_history(output, validation_history)
                 bar.write(f"Saved checkpoint, loss history and plots at step {step} to {output}.")
             bar.update()
             step_started = perf_counter()
@@ -441,12 +505,20 @@ def main(*, disable_stream_embedding=False):
         help="Train with garment attention localization using masks from the image manifest or latent cache",
     )
     parser.add_argument("--attention-loss-weight", type=float, help="Localization loss multiplier (default: 1.0)")
+    parser.add_argument("--validate", action=argparse.BooleanOptionalAction, help="Run periodic held-out validation")
+    parser.add_argument("--validation-cache", type=Path, help="Held-out HDF5 latent cache with edit masks")
+    parser.add_argument("--validate-every", type=int, default=200, help="Training steps between validation runs")
+    parser.add_argument("--validation-inference-steps", type=int, default=20, help="Denoising steps for each preview")
     parser.add_argument("--progress", choices=("auto", "bar", "log"), default="auto",
                         help="Use a terminal progress bar or periodic text logs (default: auto)")
     parser.add_argument("--native-checkpoint", type=Path, help="Optional local NVlabs SANA 0.6B .pth")
     args = parser.parse_args()
     if args.manifest is None and args.latent_cache is None:
         parser.error("Provide --manifest or --latent-cache.")
+    if args.validate and args.validation_cache is None:
+        parser.error("--validate requires --validation-cache.")
+    if args.validate and (args.validate_every < 1 or args.validation_inference_steps < 1):
+        parser.error("--validate-every and --validation-inference-steps must be positive.")
 
     initial_checkpoint = None
     if args.init_from:
@@ -492,8 +564,12 @@ def main(*, disable_stream_embedding=False):
     if args.native_checkpoint:
         config["native_checkpoint"] = str(args.native_checkpoint.resolve())
     steps = config["max_steps"] if args.max_steps is None else args.max_steps
-    train(config, args.manifest, args.output, resolve_device(args.device), steps, args.limit,
-          args.progress, initial_checkpoint, latent_cache=args.latent_cache, timing_warmup_steps=args.timing_warmup_steps)
+    train(
+        config, args.manifest, args.output, resolve_device(args.device), steps, args.limit, args.progress,
+        initial_checkpoint, latent_cache=args.latent_cache, timing_warmup_steps=args.timing_warmup_steps,
+        validation_cache=args.validation_cache if args.validate else None, validate_every=args.validate_every,
+        validation_inference_steps=args.validation_inference_steps,
+    )
 
 
 if __name__ == "__main__":

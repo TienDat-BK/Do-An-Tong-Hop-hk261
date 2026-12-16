@@ -7,6 +7,7 @@ native_checkpoint: null  # Đường dẫn checkpoint NVlabs .pth nếu dùng
 data:
   # Đường dẫn HDF5 trên Drive, trong runtime, hoặc URL tải trực tiếp file HDF5.
   latent_cache: /content/drive/MyDrive/sana-vton/data/latent_cache.h5
+  validation_cache: null  # Cache HDF5 riêng có mask, ví dụ val_latent_cache.h5 trên Drive
   # Train từ ảnh: đặt latent_cache thành null và điền đường dẫn CSV tại đây.
   # Nếu điền cả hai, train.py đối chiếu hash của CSV với cache.
   manifest: null
@@ -29,3 +30,6 @@ train:
   no_compile: false     # true để tắt torch.compile
   attention_loss: null  # true để bật, false để tắt
   attention_loss_weight: null
+  validate: false
+  validate_every: 200   # Khoảng cách giữa hai lần validation theo step train
+  validation_inference_steps: 20

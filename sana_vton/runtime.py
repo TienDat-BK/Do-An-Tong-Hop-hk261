@@ -114,7 +114,7 @@ def decode(vae, latents):
     return vae.decode(latents.to(vae.dtype) / vae.config.scaling_factor).sample
 
 
-def save_training_weights(path, model, config, step, *, loss_history=None):
+def save_training_weights(path, model, config, step, *, loss_history=None, validation_history=None):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     pending = path.with_name(path.name + ".tmp")
@@ -129,6 +129,8 @@ def save_training_weights(path, model, config, step, *, loss_history=None):
     checkpoint = {"weights": weights, "config": saved_config, "step": step}
     if loss_history is not None:
         checkpoint["loss_history"] = loss_history
+    if validation_history is not None:
+        checkpoint["validation_history"] = validation_history
     torch.save(checkpoint, pending)
     pending.replace(path)
 

@@ -43,6 +43,11 @@ def load_inference_model(checkpoint, device, native_checkpoint=None):
     return model, vae, config
 
 
+def decode_image(vae, latent):
+    pixels = decode(vae, latent)[0].add(1).mul(127.5).clamp(0, 255).round()
+    return Image.fromarray(pixels.to(torch.uint8).permute(1, 2, 0).cpu().numpy())
+
+
 def generate_tryon(model, vae, config, person_path, garment_path, *, steps, seed, device):
     sizes = get_image_sizes(config)
     person = encode(vae, load_image(person_path, *sizes["person"])[None], device)
@@ -53,8 +58,7 @@ def generate_tryon(model, vae, config, person_path, garment_path, *, steps, seed
         latent = sample_latents(
             model, person, garment, steps, seed, config["num_timesteps"], flow_shift, noisy_grid=noisy_grid
         )
-    pixels = decode(vae, latent)[0].add(1).mul(127.5).clamp(0, 255).round()
-    return Image.fromarray(pixels.to(torch.uint8).permute(1, 2, 0).cpu().numpy())
+    return decode_image(vae, latent)
 
 
 def main():
