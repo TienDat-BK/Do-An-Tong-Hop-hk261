@@ -61,6 +61,28 @@ class LoRAPointwiseConv(nn.Module):
         return (base_output + self.scale * adapter_output).to(base_output.dtype)
 
 
+class LoRADepthwiseConv(nn.Module):
+    def __init__(self, base, scale):
+        super().__init__()
+        channels = base.in_channels
+        if base.out_channels != channels or base.groups != channels or base.padding_mode != "zeros":
+            raise ValueError("Depthwise LoRA needs one input and one output per group with zero padding.")
+        self.base = base
+        self.scale = scale
+        options = dict(groups=channels, bias=False, device=base.weight.device, dtype=torch.float32)
+        self.lora_down = nn.Conv2d(channels, channels, base.kernel_size, **options)
+        self.lora_up = nn.Conv2d(channels, channels, 1, **options)
+        nn.init.zeros_(self.lora_up.weight)
+
+    def forward(self, inputs):
+        # A depthwise group has one output, so its low-rank factorization has rank 1.
+        delta = self.lora_up.weight * self.lora_down.weight
+        weight = (self.base.weight + self.scale * delta).to(self.base.weight.dtype)
+        return F.conv2d(
+            inputs, weight, self.base.bias, self.base.stride, self.base.padding, self.base.dilation, self.base.groups,
+        )
+
+
 class FullAttentionProjection(nn.Linear):
     def __init__(self, projection):
         adapter = projection if isinstance(projection, LoRALinear) else None
@@ -93,8 +115,8 @@ def add_attention_lora(model, rank, alpha):
         attention.to_out[0] = LoRALinear(attention.to_out[0], rank, alpha)
 
 
-def add_denoiser_projection_lora(model, rank, alpha):
-    """Extend the existing attention adapters to the other dense projections."""
+def add_denoiser_projection_lora(model, rank, alpha, *, include_depthwise=True):
+    """Extend attention LoRA to the other linear and convolutional layers."""
     model.patch_embed.proj = LoRAPointwiseConv(model.patch_embed.proj, rank, alpha)
     for block in model.blocks:
         block.ff.conv_inverted = LoRAPointwiseConv(block.ff.conv_inverted, rank, alpha)
@@ -104,6 +126,13 @@ def add_denoiser_projection_lora(model, rank, alpha):
             parent, _, attribute = name.rpartition(".")
             setattr(model.time_embed.get_submodule(parent), attribute, LoRALinear(layer, rank, alpha))
     model.proj_out = LoRALinear(model.proj_out, rank, alpha)
+    if include_depthwise:
+        add_depthwise_lora(model, rank, alpha)
+
+
+def add_depthwise_lora(model, rank, alpha):
+    for block in model.blocks:
+        block.ff.conv_depth = LoRADepthwiseConv(block.ff.conv_depth, scale=alpha / rank)
 
 
 def set_trainable_attention(model):

@@ -28,7 +28,13 @@ from .dataset import (
     load_edit_mask,
     load_image,
 )
-from .model import LORA_SCOPES, add_denoiser_projection_lora, set_trainable_attention, set_trainable_blocks
+from .model import (
+    LORA_SCOPES,
+    add_denoiser_projection_lora,
+    add_depthwise_lora,
+    set_trainable_attention,
+    set_trainable_blocks,
+)
 from .runtime import (
     IMAGE_STREAMS,
     encode,
@@ -176,19 +182,28 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
     if compile_scope is not None and compile_mode not in COMPILE_MODES:
         raise ValueError(f"compile_mode must be one of {', '.join(COMPILE_MODES)}.")
     lora_scope = config.get("lora_scope", "attention")
+    if lora_scope == "denoiser":
+        config["lora_depthwise"] = True
     full_attention = config.get("full_attention", False)
     previous_config = initial_checkpoint["config"] if initial_checkpoint is not None else {}
+    previous_scope = previous_config.get("lora_scope", "attention")
     merge_attention_lora = full_attention and "attention_lora" in previous_config
-    if merge_attention_lora and previous_config.get("lora_scope", "attention") != "attention":
+    if merge_attention_lora and previous_scope != "attention":
         raise ValueError("Use an attention-only LoRA checkpoint to initialize full attention training.")
     expand_lora = (
         lora_scope == "denoiser" and "attention_lora" in previous_config
-        and previous_config.get("lora_scope", "attention") == "attention"
+        and previous_scope == "attention"
+    )
+    expand_depthwise = (
+        lora_scope == "denoiser" and previous_scope == "denoiser" and "attention_lora" in previous_config
+        and not previous_config.get("lora_depthwise", False)
     )
     if merge_attention_lora:
         model_config = dict(config, full_attention=False, attention_lora=previous_config["attention_lora"])
+    elif expand_lora or expand_depthwise:
+        model_config = dict(config, lora_scope=previous_scope, lora_depthwise=False)
     else:
-        model_config = dict(config, lora_scope="attention") if expand_lora else config
+        model_config = config
     workers = 1 if config.get("num_workers", 1) > 0 else 0
     if latent_cache is None:
         data = TryOnDataset(
@@ -245,6 +260,8 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
         print("Folded the existing LoRA deltas into the attention weights.", flush=True)
     elif expand_lora:
         add_denoiser_projection_lora(model, **config["attention_lora"])
+    elif expand_depthwise:
+        add_depthwise_lora(model, **config["attention_lora"])
     if compile_scope == "model":
         model.compile(mode=compile_mode, dynamic=False)
     elif compile_scope == "mix-ffn":
@@ -399,7 +416,7 @@ def main(*, disable_stream_embedding=False):
     )
     finetune = parser.add_mutually_exclusive_group()
     finetune.add_argument(
-        "--lora-scope", choices=LORA_SCOPES, help="Train adapters on attention only or on the denoiser's dense projections",
+        "--lora-scope", choices=LORA_SCOPES, help="Apply LoRA to attention or to all denoiser linear and convolutional layers",
     )
     finetune.add_argument("--full-attention", action="store_true", help="Fine-tune the full self-attention weights directly")
     for stream in IMAGE_STREAMS:
@@ -471,6 +488,7 @@ def main(*, disable_stream_embedding=False):
         config["full_attention"] = True
         config.pop("attention_lora", None)
         config.pop("lora_scope", None)
+        config.pop("lora_depthwise", None)
     if args.native_checkpoint:
         config["native_checkpoint"] = str(args.native_checkpoint.resolve())
     steps = config["max_steps"] if args.max_steps is None else args.max_steps

@@ -6,7 +6,13 @@ import torch
 import yaml
 from diffusers import AutoencoderDC
 
-from .model import LORA_SCOPES, add_attention_lora, add_denoiser_projection_lora, load_base_model, set_trainable_attention
+from .model import (
+    LORA_SCOPES,
+    add_attention_lora,
+    add_denoiser_projection_lora,
+    load_base_model,
+    set_trainable_attention,
+)
 
 IMAGE_STREAMS = ("noisy", "person", "garment")
 
@@ -59,6 +65,8 @@ def load_denoiser(config, device):
     lora_scope = config.get("lora_scope", "attention")
     if lora_scope not in LORA_SCOPES:
         raise ValueError(f"lora_scope must be one of {', '.join(LORA_SCOPES)}.")
+    if config.get("lora_depthwise", False) and lora_scope != "denoiser":
+        raise ValueError("Depthwise LoRA requires the denoiser LoRA scope.")
     if lora_scope == "denoiser" and "attention_lora" not in config:
         raise ValueError("Denoiser LoRA needs rank and alpha in the attention_lora config.")
     if full_attention and "attention_lora" in config:
@@ -77,7 +85,10 @@ def load_denoiser(config, device):
     elif "attention_lora" in config:
         add_attention_lora(model, **config["attention_lora"])
         if lora_scope == "denoiser":
-            add_denoiser_projection_lora(model, **config["attention_lora"])
+            # Checkpoints made before depthwise LoRA need their original adapter layout.
+            add_denoiser_projection_lora(
+                model, **config["attention_lora"], include_depthwise=config.get("lora_depthwise", False),
+            )
         if model.use_stream_embedding and config.get("train_stream_embedding", False):
             # Keep optimizer parameters in FP32 for AMP gradient unscaling.
             model.stream_embedding = torch.nn.Parameter(model.stream_embedding.detach().float())

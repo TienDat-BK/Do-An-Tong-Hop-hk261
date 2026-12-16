@@ -15,6 +15,7 @@ from PIL import Image
 from sana_vton.dataset import FullBatchSampler, TryOnDataset, collate_flow_batch
 from sana_vton.latent_cache import CACHE_VERSION, image_sizes_json, load_latent_cache, manifest_sha256
 from sana_vton.model import (
+    LoRADepthwiseConv,
     LoRALinear,
     SanaVTON,
     add_attention_lora,
@@ -118,6 +119,7 @@ class PipelineTest(unittest.TestCase):
     def test_denoiser_lora_preserves_output_at_init_and_trains_projections(self):
         torch.manual_seed(11)
         model = SanaVTON(tiny_transformer())
+        projection_names = {name for name, layer in model.named_modules() if isinstance(layer, (torch.nn.Linear, torch.nn.Conv2d))}
         add_attention_lora(model, rank=2, alpha=2)
         existing_adapter = model.blocks[0].attn1.to_q.lora_up.weight
         noisy, person, garment = [torch.randn(1, 4, 3, 4) for _ in range(3)]
@@ -128,15 +130,37 @@ class PipelineTest(unittest.TestCase):
 
         add_denoiser_projection_lora(model, rank=2, alpha=2)
         self.assertIs(model.blocks[0].attn1.to_q.lora_up.weight, existing_adapter)
+        adapter_names = {
+            name.removesuffix(".lora_up.weight")
+            for name, _ in model.named_parameters() if name.endswith(".lora_up.weight")
+        }
+        self.assertEqual(adapter_names, projection_names)
         prediction = model(*inputs)
         torch.testing.assert_close(prediction, expected, rtol=0, atol=0)
         prediction.square().mean().backward()
 
         for projection in (model.patch_embed.proj, model.time_embed.linear, model.blocks[0].ff.conv_inverted,
-                           model.blocks[0].ff.conv_point, model.proj_out):
+                           model.blocks[0].ff.conv_depth, model.blocks[0].ff.conv_point, model.proj_out):
             self.assertIsNone(projection.base.weight.grad)
             self.assertGreater(projection.lora_up.weight.grad.abs().sum().item(), 0)
-        self.assertIsNone(model.blocks[0].ff.conv_depth.weight.grad)
+
+    def test_depthwise_lora_merges_its_rank_one_factors_per_channel(self):
+        torch.manual_seed(15)
+        base = torch.nn.Conv2d(4, 4, 3, stride=2, padding=1, groups=4).requires_grad_(False)
+        adapter = LoRADepthwiseConv(base, scale=0.5)
+        inputs = torch.randn(2, 4, 9, 9)
+        torch.testing.assert_close(adapter(inputs), base(inputs), rtol=0, atol=0)
+
+        with torch.no_grad():
+            adapter.lora_up.weight.normal_(std=0.1)
+        branch = torch.nn.functional.conv2d(inputs, adapter.lora_down.weight, stride=2, padding=1, groups=4)
+        expected = base(inputs) + 0.5 * adapter.lora_up(branch)
+        prediction = adapter(inputs)
+        torch.testing.assert_close(prediction, expected)
+        prediction.square().mean().backward()
+        self.assertIsNone(base.weight.grad)
+        self.assertIsNotNone(adapter.lora_down.weight.grad)
+        self.assertIsNotNone(adapter.lora_up.weight.grad)
 
     def test_full_attention_merges_lora_and_freezes_other_parameters(self):
         torch.manual_seed(14)

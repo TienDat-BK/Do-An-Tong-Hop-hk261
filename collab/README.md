@@ -45,7 +45,7 @@ Dùng `--compile-scope model` sau `--` để compile toàn bộ denoiser trên C
 
 Thêm `--max-steps 30 --timing-warmup-steps 10` sau `--` để đo 20 step sau warm-up. Cả 30 step đều train và được ghi vào lịch sử loss.
 
-Dùng `--lora-scope denoiser` sau `--` để thêm LoRA vào các convolution 1×1 của Mix‑FFN và các phép chiếu patch, timestep và output. Khi train tiếp từ checkpoint chỉ có LoRA attention, trainer nạp các adapter cũ và khởi tạo các adapter mới với đầu ra bằng 0.
+Dùng `--lora-scope attention` sau `--` cho LoRA self-attention, hoặc `--lora-scope denoiser` cho tất cả các lớp linear và convolution của denoiser. Phạm vi `denoiser` gồm cả convolution 1×1 và depthwise 3×3 của Mix‑FFN, cùng các phép chiếu patch, timestep và output. Depthwise 3×3 dùng rank 1 trên từng kênh. Khi train tiếp từ checkpoint LoRA cũ, trainer nạp các adapter đã lưu và khởi tạo adapter bổ sung với đầu ra bằng 0.
 
 Dùng `--full-attention` sau `--` để cập nhật trực tiếp trọng số self-attention. Trainer gộp các adapter khi khởi tạo từ checkpoint LoRA chỉ ở attention. Sau khi gộp, checkpoint lưu trực tiếp các trọng số self-attention.
 
