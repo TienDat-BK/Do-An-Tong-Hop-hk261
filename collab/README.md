@@ -34,6 +34,8 @@ Nếu train từ ảnh, đặt `data.latent_cache: null` và điền `data.manif
 
 Có thể đổi `train.max_steps`, `train.batch_size`, `train.limit`, `train.device`, `train.progress`, `train.no_compile`, ba kích thước ảnh và tùy chọn attention loss trong YAML. Các giá trị `null` kế thừa model config hoặc mặc định của trainer. Dùng `--run-config` để chọn một file cấu hình chạy khác. Đặt tham số CLI của trainer sau `--` để ghi đè cho một lần chạy.
 
+Đặt `train.learning_rate` trong YAML hoặc truyền `--learning-rate 2e-5` (viết tắt `--lr 2e-5`) sau `--`. Cờ CLI ghi đè LR lấy từ YAML hoặc checkpoint, và trainer lưu LR đã dùng vào checkpoint mới.
+
 ```python
 !python collab/train.py -- --max-steps 1 --no-compile --output /content/sana-vton-smoke
 ```
@@ -42,6 +44,10 @@ Dùng `--gradient-checkpointing` hoặc `--no-gradient-checkpointing` sau `--` �
 Dùng `--compile-scope model` sau `--` để compile toàn bộ denoiser trên CUDA, hoặc `--compile-scope mix-ffn` để compile các khối Mix‑FFN. Dùng `--compile-mode` để chọn mode Inductor, mặc định là `default`. Dùng `--no-compile` để tắt.
 
 Thêm `--max-steps 30 --timing-warmup-steps 10` sau `--` để đo 20 step sau warm-up. Cả 30 step đều train và được ghi vào lịch sử loss.
+
+Dùng `--lora-scope denoiser` sau `--` để thêm LoRA vào các convolution 1×1 của Mix‑FFN và các phép chiếu patch, timestep và output. Khi train tiếp từ checkpoint chỉ có LoRA attention, trainer nạp các adapter cũ và khởi tạo các adapter mới với đầu ra bằng 0.
+
+Dùng `--full-attention` sau `--` để cập nhật trực tiếp trọng số self-attention. Trainer gộp các adapter khi khởi tạo từ checkpoint LoRA chỉ ở attention. Sau khi gộp, checkpoint lưu trực tiếp các trọng số self-attention.
 
 Trainer cập nhật `latest.pt`, `loss_history.csv` và `loss.png` trong `output` tại mỗi mốc `save_every` và ở step cuối. Khi bật attention loss, `flow_loss.png` và `attention_loss.png` cũng được cập nhật cùng mốc. Model config CURVTON 1.000 ảnh đặt `save_every: 100`. Đặt `output` trên Drive nếu muốn giữ kết quả sau khi runtime kết thúc. [Lưu và đọc file trên Colab](https://colab.research.google.com/notebooks/io.ipynb)
 

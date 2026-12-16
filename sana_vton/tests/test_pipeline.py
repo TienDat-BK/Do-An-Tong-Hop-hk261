@@ -14,7 +14,15 @@ from PIL import Image
 
 from sana_vton.dataset import FullBatchSampler, TryOnDataset, collate_flow_batch
 from sana_vton.latent_cache import CACHE_VERSION, image_sizes_json, load_latent_cache, manifest_sha256
-from sana_vton.model import LoRALinear, SanaVTON, add_attention_lora, linear_attention_with_garment_share
+from sana_vton.model import (
+    LoRALinear,
+    SanaVTON,
+    add_attention_lora,
+    add_denoiser_projection_lora,
+    linear_attention_with_garment_share,
+    set_trainable_attention,
+)
+from sana_vton.runtime import restore_training_weights
 from sana_vton.train import flow_loss
 
 
@@ -106,6 +114,56 @@ class PipelineTest(unittest.TestCase):
                 self.assertIsNotNone(param.grad)
             else:
                 self.assertIsNone(param.grad, name)
+
+    def test_denoiser_lora_preserves_output_at_init_and_trains_projections(self):
+        torch.manual_seed(11)
+        model = SanaVTON(tiny_transformer())
+        add_attention_lora(model, rank=2, alpha=2)
+        existing_adapter = model.blocks[0].attn1.to_q.lora_up.weight
+        noisy, person, garment = [torch.randn(1, 4, 3, 4) for _ in range(3)]
+        inputs = (noisy, torch.tensor([500]), person, garment)
+        with torch.no_grad():
+            existing_adapter.normal_(std=0.1)
+            expected = model(*inputs)
+
+        add_denoiser_projection_lora(model, rank=2, alpha=2)
+        self.assertIs(model.blocks[0].attn1.to_q.lora_up.weight, existing_adapter)
+        prediction = model(*inputs)
+        torch.testing.assert_close(prediction, expected, rtol=0, atol=0)
+        prediction.square().mean().backward()
+
+        for projection in (model.patch_embed.proj, model.time_embed.linear, model.blocks[0].ff.conv_inverted,
+                           model.blocks[0].ff.conv_point, model.proj_out):
+            self.assertIsNone(projection.base.weight.grad)
+            self.assertGreater(projection.lora_up.weight.grad.abs().sum().item(), 0)
+        self.assertIsNone(model.blocks[0].ff.conv_depth.weight.grad)
+
+    def test_full_attention_merges_lora_and_freezes_other_parameters(self):
+        torch.manual_seed(14)
+        model = SanaVTON(tiny_transformer())
+        add_attention_lora(model, rank=2, alpha=2)
+        inputs = (torch.randn(1, 4, 3, 4), torch.tensor([500]), torch.randn(1, 4, 3, 4), torch.randn(1, 4, 2, 2))
+        with torch.no_grad():
+            model.blocks[0].attn1.to_q.lora_up.weight.normal_(std=0.05)
+            expected = model(*inputs)
+
+        set_trainable_attention(model)
+        prediction = model(*inputs)
+        torch.testing.assert_close(prediction, expected, rtol=1e-5, atol=1e-6)
+        prediction.square().mean().backward()
+        trained = {}
+        for name, param in model.named_parameters():
+            if ".attn1." in name:
+                self.assertTrue(param.requires_grad)
+                self.assertIsNotNone(param.grad)
+                trained[name] = param.detach()
+            else:
+                self.assertFalse(param.requires_grad)
+                self.assertIsNone(param.grad)
+        self.assertFalse(any("lora" in name for name in trained))
+        with self.assertRaisesRegex(ValueError, "every trainable attention weight"):
+            restore_training_weights(model, {"stream_embedding": model.stream_embedding.detach()})
+        restore_training_weights(model, {**trained, "stream_embedding": model.stream_embedding.detach()})
 
     def test_garment_attention_share_matches_dense_reference(self):
         torch.manual_seed(13)

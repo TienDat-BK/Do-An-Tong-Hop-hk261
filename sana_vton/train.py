@@ -28,7 +28,7 @@ from .dataset import (
     load_edit_mask,
     load_image,
 )
-from .model import set_trainable_blocks
+from .model import LORA_SCOPES, add_denoiser_projection_lora, set_trainable_attention, set_trainable_blocks
 from .runtime import (
     IMAGE_STREAMS,
     encode,
@@ -151,6 +151,9 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
         raise ValueError("log_every and save_every must be positive.")
     if config["batch_size"] < 1:
         raise ValueError("batch_size must be positive.")
+    learning_rate = config["learning_rate"]
+    if not math.isfinite(learning_rate) or learning_rate < 0:
+        raise ValueError("learning_rate must be finite and non-negative.")
     attention_loss_weight = None
     if config.get("training_attention_loss", False):
         attention_loss_weight = config.get("attention_loss_weight", 1.0)
@@ -172,13 +175,27 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
     compile_mode = config.get("compile_mode", "default")
     if compile_scope is not None and compile_mode not in COMPILE_MODES:
         raise ValueError(f"compile_mode must be one of {', '.join(COMPILE_MODES)}.")
+    lora_scope = config.get("lora_scope", "attention")
+    full_attention = config.get("full_attention", False)
+    previous_config = initial_checkpoint["config"] if initial_checkpoint is not None else {}
+    merge_attention_lora = full_attention and "attention_lora" in previous_config
+    if merge_attention_lora and previous_config.get("lora_scope", "attention") != "attention":
+        raise ValueError("Use an attention-only LoRA checkpoint to initialize full attention training.")
+    expand_lora = (
+        lora_scope == "denoiser" and "attention_lora" in previous_config
+        and previous_config.get("lora_scope", "attention") == "attention"
+    )
+    if merge_attention_lora:
+        model_config = dict(config, full_attention=False, attention_lora=previous_config["attention_lora"])
+    else:
+        model_config = dict(config, lora_scope="attention") if expand_lora else config
     workers = 1 if config.get("num_workers", 1) > 0 else 0
     if latent_cache is None:
         data = TryOnDataset(
             manifest, *sizes["noisy"], limit=limit, person_size=sizes["person"], garment_size=sizes["garment"],
             require_edit_mask=attention_loss_weight is not None,
         )
-        model, vae = load_models(config, device)
+        model, vae = load_models(model_config, device)
         prepare_started = perf_counter()
         latents, num_images = prepare_latent_dataset(data, vae, device)
         del vae
@@ -197,7 +214,7 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
             empty_masks = len(latents) - latents.tensors["edit_mask_valid"].sum().item()
             if empty_masks:
                 print(f"Skipping attention loss for {empty_masks} examples with empty edit masks.", flush=True)
-        model = load_denoiser(config, device)
+        model = load_denoiser(model_config, device)
         if latents.tensors["target"].shape[1] != model.patch_embed.proj.in_channels:
             raise ValueError("Latent cache channel count does not match the denoiser.")
     print(
@@ -218,11 +235,16 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
     )
     model.train()
     model.gradient_checkpointing = config["gradient_checkpointing"]
-    if "attention_lora" not in config:
+    if not full_attention and "attention_lora" not in config:
         set_trainable_blocks(model, config["train_last_blocks"])
     if initial_checkpoint is not None:
         restore_training_weights(model, initial_checkpoint["weights"])
         print(f"Loaded weights at step {start_step}. Training through step {end_step} with a new optimizer.", flush=True)
+    if merge_attention_lora:
+        set_trainable_attention(model)
+        print("Folded the existing LoRA deltas into the attention weights.", flush=True)
+    elif expand_lora:
+        add_denoiser_projection_lora(model, **config["attention_lora"])
     if compile_scope == "model":
         model.compile(mode=compile_mode, dynamic=False)
     elif compile_scope == "mix-ffn":
@@ -230,9 +252,14 @@ def train(config, manifest, output, device, max_steps, limit=None, progress="aut
         for block in model.blocks:
             block.ff.compile(mode=compile_mode, dynamic=False)
     trainable = [parameter for parameter in model.parameters() if parameter.requires_grad]
-    optimizer = torch.optim.AdamW(trainable, lr=config["learning_rate"])
+    optimizer = torch.optim.AdamW(trainable, lr=learning_rate)
     scaler = torch.amp.GradScaler("cuda", init_scale=1024.0, enabled=cuda)
     print(f"Trainable parameters: {sum(parameter.numel() for parameter in trainable):,}", flush=True)
+    print(f"Learning rate: {learning_rate:g}.", flush=True)
+    if full_attention:
+        print("Training full self-attention weights.", flush=True)
+    elif "attention_lora" in config:
+        print(f"LoRA scope: {lora_scope}.", flush=True)
     if attention_loss_weight is not None:
         print(f"Attention localization loss weight: {attention_loss_weight:g}.", flush=True)
     print(
@@ -367,6 +394,14 @@ def main(*, disable_stream_embedding=False):
     parser.add_argument("--max-steps", type=int, help="Number of steps to run in this invocation")
     parser.add_argument("--limit", type=int)
     parser.add_argument("--batch-size", type=int, help="Override the batch size in the config or checkpoint")
+    parser.add_argument(
+        "--learning-rate", "--lr", type=float, help="Override AdamW learning rate from the config or checkpoint",
+    )
+    finetune = parser.add_mutually_exclusive_group()
+    finetune.add_argument(
+        "--lora-scope", choices=LORA_SCOPES, help="Train adapters on attention only or on the denoiser's dense projections",
+    )
+    finetune.add_argument("--full-attention", action="store_true", help="Fine-tune the full self-attention weights directly")
     for stream in IMAGE_STREAMS:
         parser.add_argument(f"--{stream}-size", type=parse_image_size, metavar="WIDTHxHEIGHT",
                             help=f"Override the {stream} image size in the config or checkpoint")
@@ -426,6 +461,16 @@ def main(*, disable_stream_embedding=False):
         config["attention_loss_weight"] = args.attention_loss_weight
     if args.batch_size is not None:
         config["batch_size"] = args.batch_size
+    if args.learning_rate is not None:
+        config["learning_rate"] = args.learning_rate
+    if args.lora_scope is not None:
+        if config.get("full_attention", False):
+            parser.error("Start from a model config or a LoRA checkpoint to select a LoRA scope.")
+        config["lora_scope"] = args.lora_scope
+    if args.full_attention:
+        config["full_attention"] = True
+        config.pop("attention_lora", None)
+        config.pop("lora_scope", None)
     if args.native_checkpoint:
         config["native_checkpoint"] = str(args.native_checkpoint.resolve())
     steps = config["max_steps"] if args.max_steps is None else args.max_steps

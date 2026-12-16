@@ -17,7 +17,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_CONFIG = ROOT / "collab/config.yaml"
 TRAIN_VALUE_OPTIONS = (
-    "device", "progress", "max_steps", "batch_size", "limit",
+    "device", "progress", "max_steps", "batch_size", "limit", "learning_rate",
     "noisy_size", "person_size", "garment_size", "attention_loss_weight",
 )
 

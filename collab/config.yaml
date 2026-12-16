@@ -21,6 +21,7 @@ train:
   progress: log
   max_steps: null       # Số step chạy trong lần gọi này
   batch_size: null
+  learning_rate: null
   limit: null           # Lấy N dòng đầu từ cache hoặc manifest
   noisy_size: null      # WIDTHxHEIGHT, ví dụ 512x1024
   person_size: null

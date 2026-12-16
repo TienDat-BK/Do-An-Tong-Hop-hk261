@@ -9,6 +9,7 @@ from torch.nn import functional as F
 from torch.utils.checkpoint import checkpoint
 
 STREAMS = 3
+LORA_SCOPES = ("attention", "denoiser")
 
 
 class LoRALinear(nn.Module):
@@ -34,6 +35,52 @@ class LoRALinear(nn.Module):
         return (base_output + self.scale * adapter_output).to(base_output.dtype)
 
 
+class LoRAPointwiseConv(nn.Module):
+    def __init__(self, base, rank, alpha):
+        super().__init__()
+        if base.kernel_size != (1, 1) or base.groups != 1:
+            raise ValueError("LoRA requires a dense 1x1 convolution here.")
+        self.base = base
+        self.in_channels = base.in_channels
+        self.scale = alpha / rank
+        options = dict(bias=False, device=base.weight.device, dtype=torch.float32)
+        self.lora_down = nn.Conv2d(
+            base.in_channels, rank, 1, stride=base.stride, padding=base.padding, padding_mode=base.padding_mode, **options
+        )
+        self.lora_up = nn.Conv2d(rank, base.out_channels, 1, **options)
+        nn.init.zeros_(self.lora_up.weight)
+
+    @property
+    def weight(self):
+        return self.base.weight
+
+    def forward(self, inputs):
+        base_output = self.base(inputs)
+        adapter_input = inputs if torch.is_autocast_enabled(inputs.device.type) else inputs.to(self.lora_down.weight.dtype)
+        adapter_output = self.lora_up(self.lora_down(adapter_input))
+        return (base_output + self.scale * adapter_output).to(base_output.dtype)
+
+
+class FullAttentionProjection(nn.Linear):
+    def __init__(self, projection):
+        adapter = projection if isinstance(projection, LoRALinear) else None
+        base = adapter.base if adapter is not None else projection
+        super().__init__(base.in_features, base.out_features, bias=base.bias is not None, device="meta")
+        self.compute_dtype = base.weight.dtype
+        weight = base.weight.detach().float()
+        if adapter is not None:
+            weight = torch.addmm(
+                weight, adapter.lora_up.weight.detach(), adapter.lora_down.weight.detach(), alpha=adapter.scale,
+            )
+        self.weight = nn.Parameter(weight)
+        if base.bias is not None:
+            self.bias = nn.Parameter(base.bias.detach().float())
+
+    def forward(self, inputs):
+        bias = self.bias.to(self.compute_dtype) if self.bias is not None else None
+        return F.linear(inputs.to(self.compute_dtype), self.weight.to(self.compute_dtype), bias)
+
+
 def add_attention_lora(model, rank, alpha):
     if type(rank) is not int or rank < 1 or not 0 < alpha < float("inf"):
         raise ValueError("LoRA needs a positive integer rank and a finite positive alpha.")
@@ -44,6 +91,32 @@ def add_attention_lora(model, rank, alpha):
         attention.to_k = LoRALinear(attention.to_k, rank, alpha)
         attention.to_v = LoRALinear(attention.to_v, rank, alpha)
         attention.to_out[0] = LoRALinear(attention.to_out[0], rank, alpha)
+
+
+def add_denoiser_projection_lora(model, rank, alpha):
+    """Extend the existing attention adapters to the other dense projections."""
+    model.patch_embed.proj = LoRAPointwiseConv(model.patch_embed.proj, rank, alpha)
+    for block in model.blocks:
+        block.ff.conv_inverted = LoRAPointwiseConv(block.ff.conv_inverted, rank, alpha)
+        block.ff.conv_point = LoRAPointwiseConv(block.ff.conv_point, rank, alpha)
+    for name, layer in list(model.time_embed.named_modules()):
+        if isinstance(layer, nn.Linear):
+            parent, _, attribute = name.rpartition(".")
+            setattr(model.time_embed.get_submodule(parent), attribute, LoRALinear(layer, rank, alpha))
+    model.proj_out = LoRALinear(model.proj_out, rank, alpha)
+
+
+def set_trainable_attention(model):
+    """Fine-tune self-attention weights directly, folding in existing attention LoRA."""
+    model.requires_grad_(False)
+    for block in model.blocks:
+        attention = block.attn1
+        attention.to_q = FullAttentionProjection(attention.to_q)
+        attention.to_k = FullAttentionProjection(attention.to_k)
+        attention.to_v = FullAttentionProjection(attention.to_v)
+        attention.to_out[0] = FullAttentionProjection(attention.to_out[0])
+        attention.float().requires_grad_(True)
+    model.full_attention = True
 
 
 def linear_attention_with_garment_share(attention, hidden_states, noisy_tokens, garment_tokens):
@@ -93,7 +166,8 @@ class VTONBlock(nn.Module):
         attention_input = self.norm1(tokens) * (1 + attn_scale) + attn_shift
         # Preserve SANA's FP32 attention accumulation when the outer loop uses AMP.
         with torch.autocast(tokens.device.type, enabled=False):
-            attention_input = attention_input.to(self.attn1.to_q.weight.dtype)
+            projection = self.attn1.to_q
+            attention_input = attention_input.to(getattr(projection, "compute_dtype", projection.weight.dtype))
             if training_attention_loss:
                 attention_output, garment_share = linear_attention_with_garment_share(
                     self.attn1, attention_input, token_counts[0], token_counts[-1]

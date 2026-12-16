@@ -6,7 +6,7 @@ import torch
 import yaml
 from diffusers import AutoencoderDC
 
-from .model import add_attention_lora, load_base_model
+from .model import LORA_SCOPES, add_attention_lora, add_denoiser_projection_lora, load_base_model, set_trainable_attention
 
 IMAGE_STREAMS = ("noisy", "person", "garment")
 
@@ -55,8 +55,16 @@ def resolve_device(name):
 
 def load_denoiser(config, device):
     variant = config.get("checkpoint_variant")
+    full_attention = config.get("full_attention", False)
+    lora_scope = config.get("lora_scope", "attention")
+    if lora_scope not in LORA_SCOPES:
+        raise ValueError(f"lora_scope must be one of {', '.join(LORA_SCOPES)}.")
+    if lora_scope == "denoiser" and "attention_lora" not in config:
+        raise ValueError("Denoiser LoRA needs rank and alpha in the attention_lora config.")
+    if full_attention and "attention_lora" in config:
+        raise ValueError("Full attention training and attention LoRA are separate initialization modes.")
     # Keep optimizer parameters in FP32 for the legacy full-block fine-tuning path.
-    half_backbone = device.type == "cuda" and variant == "fp16" and "attention_lora" in config
+    half_backbone = device.type == "cuda" and variant == "fp16" and (full_attention or "attention_lora" in config)
     dtype = torch.float16 if half_backbone else torch.float32
     model = load_base_model(
         config["base_model"], config.get("native_checkpoint"), variant=variant, dtype=dtype
@@ -64,8 +72,12 @@ def load_denoiser(config, device):
     model.use_stream_embedding = config.get("use_stream_embedding", True)
     if not model.use_stream_embedding:
         model.stream_embedding.requires_grad_(False)
-    if "attention_lora" in config:
+    if full_attention:
+        set_trainable_attention(model)
+    elif "attention_lora" in config:
         add_attention_lora(model, **config["attention_lora"])
+        if lora_scope == "denoiser":
+            add_denoiser_projection_lora(model, **config["attention_lora"])
         if model.use_stream_embedding and config.get("train_stream_embedding", False):
             # Keep optimizer parameters in FP32 for AMP gradient unscaling.
             model.stream_embedding = torch.nn.Parameter(model.stream_embedding.detach().float())
@@ -111,10 +123,14 @@ def save_training_weights(path, model, config, step, *, loss_history=None):
 
 
 def restore_training_weights(model, weights):
-    model_keys = set(dict(model.named_parameters()))
-    if "stream_embedding" not in weights or not weights.keys() <= model_keys:
+    parameters = dict(model.named_parameters())
+    if "stream_embedding" not in weights or not weights.keys() <= parameters.keys():
         raise ValueError("Invalid SANA VTON checkpoint weights.")
-    adapter_keys = {key for key in model_keys if key.endswith((".lora_down.weight", ".lora_up.weight"))}
+    adapter_keys = {key for key in parameters if key.endswith((".lora_down.weight", ".lora_up.weight"))}
     if adapter_keys and weights.keys() != adapter_keys | {"stream_embedding"}:
         raise ValueError("The checkpoint must contain every LoRA adapter and the role embeddings.")
+    if getattr(model, "full_attention", False):
+        attention_keys = {key for key in parameters if key.startswith("blocks.") and ".attn1." in key}
+        if weights.keys() != attention_keys | {"stream_embedding"}:
+            raise ValueError("The checkpoint must contain every trainable attention weight and the role embeddings.")
     model.load_state_dict(weights, strict=False)
