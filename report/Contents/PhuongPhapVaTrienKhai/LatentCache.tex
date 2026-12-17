@@ -1,0 +1,23 @@
+\subsubsection{Biểu diễn và lưu trữ latent}
+
+Với scaling factor $s$ của DC-AE, latent sạch là $z=s\mathcal E(I)$ và ảnh được giải mã bằng $\mathcal D(z/s)$. Cấu hình ảnh dọc tạo shape ở Bảng~\ref{tab:latent-shapes}; tổng chiều dài chuỗi của ba luồng là 1280 token cho mỗi mẫu.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Shape latent của cấu hình ảnh dọc với DC-AE F32C32.}
+\label{tab:latent-shapes}
+\begin{tabular}{llll}
+\toprule
+Luồng & Ảnh (width $\times$ height) & Latent $(C,H_z,W_z)$ & Token\\\midrule
+Noisy / target & $512\times1024$ & $(32,32,16)$ & 512\\
+Person & $512\times1024$ & $(32,32,16)$ & 512\\
+Garment & $512\times512$ & $(32,16,16)$ & 256\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Cache HDF5 lưu ba latent sạch, soft mask và metadata về autoencoder, kích thước ảnh, số mẫu cùng hash của manifest. Trainer nạp cache vào RAM và sinh noise, timestep mới cho từng batch, tránh chạy lại DC-AE trong vòng lặp train. Loader kiểm tra tính tương thích của cấu hình, shape và dtype trước khi sử dụng. Khi ảnh hoặc autoencoder thay đổi, cache cần được tạo lại.
+
+\reportimage{dcae_reconstruction.png}{32mm}
+{Ảnh đầu vào, DC-AE reconstruction và vùng chi tiết.}
+{DC-AE reconstruction của target đã crop về $512\times1024$. Khung cam xác định cùng một vùng hoa văn được phóng đại ở hai ảnh.}

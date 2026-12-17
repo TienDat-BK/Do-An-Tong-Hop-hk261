@@ -1,0 +1,12 @@
+\begin{tikzpicture}
+\node[box,text width=23mm] (i) at (0,0) {RGB image\\$I$};
+\node[box,text width=24mm,fill=reportblue] (e) at (3.5,0) {Encoder\\$\mathcal E$};
+\node[box,text width=25mm,fill=reportgreen] (z) at (7,0) {Latent\\$z$};
+\node[box,text width=25mm,fill=reportorange] (d) at (10.5,0) {Decoder\\$\mathcal D$};
+\draw[flow] (i)--(e); \draw[flow] (e)--(z); \draw[flow] (z)--(d);
+\node[box,text width=33mm,fill=reportgreen] (m) at (7,-1.8) {Denoiser / vector field\\in latent space};
+\draw[flow] (z.south west) to[bend right=20] (m.north west);
+\draw[flow] (m.north east) to[bend right=20] (z.south east);
+\node[font=\small,align=center] at (3.1,-1.8) {Noise and\\conditions};
+\draw[flow] (4.1,-1.8)--(m.west);
+\end{tikzpicture}

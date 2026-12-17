@@ -1,0 +1,9 @@
+﻿\begin{tikzpicture}[node distance=9mm]
+\node[box,fill=reportblue] (p) {Person image\\$I_p$};
+\node[box,fill=reportgreen,below=of p] (g) {Garment image\\$I_g$};
+\node[box,fill=reportorange,right=16mm of $(p)!0.5!(g)$] (f) {Conditional\\image generator\\$F_\theta$};
+\node[box,right=14mm of f] (o) {Try-on image\\$\widehat I$};
+\draw[flow] (p.east) -| (f.north);
+\draw[flow] (g.east) -| (f.south);
+\draw[flow] (f) -- (o);
+\end{tikzpicture}

@@ -1,0 +1,9 @@
+\begin{tikzpicture}
+\node[box,text width=27mm,fill=reportblue] (p) at (0,1) {Person parsing\\$M_p$};
+\node[box,text width=27mm,fill=reportgreen] (y) at (0,-1) {Target parsing\\$M_y$};
+\node[box,text width=24mm] (u) at (4,0) {Binary union\\$M_p\lor M_y$};
+\node[box,text width=27mm,fill=reportorange] (a) at (8,0) {Average pooling\\to latent grid};
+\node[box,text width=21mm] (m) at (11.5,0) {Soft mask\\$\overline M$};
+\draw[flow] (p.east) -| (u.north); \draw[flow] (y.east) -| (u.south);
+\draw[flow] (u)--(a); \draw[flow] (a)--(m);
+\end{tikzpicture}

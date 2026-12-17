@@ -1,1 +1,12 @@
-\subsection{Bối cảnh và động lực phát triển tính năng thử đồ ảo cho cửa hàng trực tuyến}
+﻿\subsection{Bối cảnh và động lực nghiên cứu}
+
+Ảnh sản phẩm thời trang cung cấp thông tin về kiểu dáng và chất liệu nhưng chưa thể hiện trang phục trên một người cụ thể. Image-based virtual try-on giải quyết nhu cầu này bằng cách tổng hợp ảnh người mặc trang phục tham chiếu từ các ảnh RGB. Khó khăn chính là căn chỉnh trang phục theo cơ thể, giữ texture và bảo toàn khuôn mặt, tư thế cùng bối cảnh~\cite{fu2026survey}.
+
+Diffusion model cho phép khai thác prior từ pretraining, song các nhánh mã hóa điều kiện bổ sung có thể làm tăng chi phí huấn luyện và suy luận. Đồ án lựa chọn SANA~\cite{xie2024sana}, một backbone kết hợp DC-AE, linear attention và Mix-FFN, để nghiên cứu cách cung cấp điều kiện từ ảnh người và ảnh trang phục. Hướng tiếp cận tập trung vào mask-free inference, trong đó mô hình tự xác định vùng cần thay đổi từ hai ảnh đầu vào.
+
+\begin{figure}[htbp]
+\centering
+\input{Images/diagrams/task_overview}
+\caption[Bài toán image-based virtual try-on]{Ảnh người cung cấp danh tính và bố cục; ảnh tham chiếu cung cấp đặc trưng trang phục. Sơ đồ do nhóm xây dựng.}
+\label{fig:task}
+\end{figure}

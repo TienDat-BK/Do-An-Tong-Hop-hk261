@@ -1,1 +1,34 @@
-\subsubsection{Biểu diễn điều kiện từ ảnh người, trang phục và mặt nạ}
+﻿\subsubsection{Ba luồng token và stream embedding}
+
+Các latent $(z_\sigma,z_p,z_g)$ đi qua cùng patch embedding $P$. Với stream embedding $e_s$ theo vai trò, chuỗi đầu vào có dạng
+\begin{equation}
+X=[X_n;X_p;X_g],\qquad X_s=P(z_s)+\mathbf 1_{N_s}e_s^\top.
+\label{eq:concat}
+\end{equation}
+Concatenation thực hiện trên chiều token, theo thứ tự noisy, person, garment. Các luồng có thể khác kích thước không gian nhưng phải cùng batch size và số latent channel. Stream embedding có thể được giữ cố định, được học hoặc tắt theo cấu hình.
+
+\subsubsection{Joint linear self-attention và đầu ra}
+
+Mọi token tham gia làm query, key và value, cho phép noisy stream nhận thông tin từ cả person và garment. Hidden state của các luồng điều kiện được cập nhật bên trong các block, dù latent điều kiện được giữ sạch ở đầu vào mỗi lần gọi denoiser. Timestep modulation được áp dụng cho toàn chuỗi.
+
+Wrapper giữ 28 block thuộc đường xử lý ảnh của SANA và loại bỏ cross-attention dành cho văn bản. Sau block cuối, chỉ noisy token đi qua output normalization và projection để tạo velocity tensor. Person và garment không có output head riêng.
+
+\begin{figure}[htbp]
+\centering
+\input{Images/diagrams/joint_streams}
+\caption[Kiến trúc ba luồng latent]{Các luồng tương tác qua self-attention chung; chỉ noisy stream được dự đoán velocity. Sơ đồ do nhóm xây dựng.}
+\label{fig:joint}
+\end{figure}
+
+\subsubsection{Mix-FFN trên lưới riêng}
+
+Sau self-attention, chuỗi được tách theo số token của từng luồng rồi reshape về lưới gốc. Cùng một Mix-FFN xử lý các lưới riêng, tránh convolution đi xuyên qua biên giữa hai ảnh. Các luồng cùng kích thước được gom theo batch dimension.
+
+Với cấu hình ảnh dọc, noisy và person có lưới $32\times16$, được xử lý chung thành batch $2B$; garment có lưới $16\times16$ và tạo nhóm riêng. Kết quả được flatten rồi nối lại theo thứ tự ban đầu.
+
+\begin{figure}[htbp]
+\centering
+\input{Images/diagrams/separate_ffn}
+\caption[Mix-FFN trên từng lưới ảnh]{Các nhóm lưới dùng chung trọng số Mix-FFN và giữ quan hệ lân cận trong từng ảnh. Sơ đồ do nhóm xây dựng.}
+\label{fig:separateffn}
+\end{figure}

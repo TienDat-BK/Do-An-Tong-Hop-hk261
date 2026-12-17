@@ -1,0 +1,22 @@
+﻿\subsection{Diffusion-based virtual try-on và CatVTON}
+
+Các phương pháp diffusion-based có thể học correspondence giữa người và trang phục trong feature space thông qua attention, thay cho một bước warping tường minh. CatVTON~\cite{chong2025catvton} đơn giản hóa cơ chế điều kiện hóa bằng spatial concatenation của ảnh người và trang phục, sử dụng VAE cùng denoising UNet. Text encoder và cross-attention dành cho văn bản được loại bỏ; self-attention đảm nhiệm tương tác giữa các ảnh.
+
+Bản CatVTON được tham khảo trong đồ án trình bày cả mask-based và mask-free. Biến thể mask-based nhận thêm edit mask; biến thể mask-free học từ dữ liệu tổng hợp do mô hình mask-based tạo ra. Do đó, khi dùng CatVTON làm baseline cần xác định rõ biến thể và checkpoint. Ý tưởng được kế thừa ở đây là khai thác self-attention của pretrained backbone để kết hợp điều kiện ảnh.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Đặc điểm kiến trúc của CatVTON và phương án SANA trong đồ án.}
+\label{tab:cat-sana}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.23\linewidth}YY}
+\toprule
+Thành phần & CatVTON~\cite{chong2025catvton} & SANA trong đồ án\\\midrule
+Backbone & Denoising UNet & Linear DiT\\
+Autoencoder & VAE & DC-AE F32C32\\
+Điều kiện ảnh & Spatial concatenation & Ba luồng token trên các lưới riêng\\
+Tương tác ảnh & Self-attention & Joint linear self-attention\\
+Fine-tune cơ bản & Self-attention weights & LoRA trên self-attention\\
+Mask khi suy luận & Phụ thuộc biến thể & Không yêu cầu\\
+\bottomrule
+\end{tabularx}
+\end{table}

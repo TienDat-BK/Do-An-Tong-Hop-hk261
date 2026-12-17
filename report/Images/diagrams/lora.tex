@@ -1,0 +1,12 @@
+\begin{tikzpicture}
+\node[font=\small] (x) at (0,0) {$x$};
+\node[box,fill=reportblue,text width=29mm] (w) at (3.5,0.8) {$W_0$\\frozen};
+\node[box,fill=reportgreen,text width=18mm] (a) at (2,-1.1) {$A$\\trainable};
+\node[box,fill=reportgreen,text width=18mm] (b) at (5,-1.1) {$B$\\trainable};
+\node[font=\small] (scale) at (7,-1.1) {$\alpha/r$};
+\node[circle,draw] (sum) at (9,0.8) {$+$};
+\node[font=\small] (y) at (10.6,0.8) {$y$};
+\draw[flow] (x) |- (w); \draw[flow] (w)--(sum); \draw[flow] (sum)--(y);
+\draw[flow] (x) |- (a); \draw[flow] (a)--(b); \draw[flow] (b)--(scale);
+\draw[flow] (scale.east) -| (sum.south);
+\end{tikzpicture}

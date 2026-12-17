@@ -1,7 +1,8 @@
-\section*{Tóm tắt}
-\thispagestyle{empty}
+﻿\section*{Tóm tắt}
+\phantomsection\addcontentsline{toc}{section}{Tóm tắt}
 
-I like to acknowledge ...
+Image-based virtual try-on tổng hợp ảnh người mặc trang phục tham chiếu, đồng thời duy trì danh tính, tư thế và bối cảnh. Đồ án nghiên cứu cách thích nghi SANA 1.0 0.6B cho bài toán này theo hướng mask-free inference. DC-AE mã hóa ảnh người và trang phục thành latent; hai điều kiện được kết hợp với noisy latent thành ba luồng token dùng chung linear self-attention. Mix-FFN xử lý trên từng lưới ảnh, còn output head chỉ dự đoán velocity cho noisy stream.
 
-\clearpage
-\pagenumbering{arabic}
+Pipeline sử dụng LoRA để fine-tune pretrained backbone với flow matching loss. Attention localization loss là thành phần tùy chọn nhằm hạn chế ảnh hưởng của garment feature ngoài vùng thay đồ; mask chỉ dùng cho supervision khi train. Nội dung hiện thực gồm preprocessing, cache latent và mask offline, huấn luyện, quản lý checkpoint và flow-based sampling. Báo cáo trình bày các công trình liên quan, cơ sở lý thuyết và phương pháp làm nền tảng cho thực nghiệm.
+
+Từ khóa: virtual try-on, SANA, DC-AE, flow matching, LoRA, mask-free.

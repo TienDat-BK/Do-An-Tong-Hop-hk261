@@ -1,275 +1,272 @@
+﻿% Template adapted from template (2).tex; compile with XeLaTeX or Tectonic.
+% Content remains in Intro/, Contents/, Outro/ and Images/.
 \documentclass[a4paper]{article}
-\usepackage{vntex}
-%\usepackage[english,vietnam]{babel}
-%\usepackage[utf8]{inputenc}
-\usepackage{mathptmx}[ptm]
-%\usepackage[utf8]{inputenc}
-%\usepackage[francais]{babel}
-\usepackage{a4wide,amssymb,epsfig,latexsym,array,hhline,fancyhdr}
-\usepackage[normalem]{ulem}
-%\usepackage{soul}
 
-\usepackage[makeroom]{cancel}
-\usepackage{amsmath}
-\usepackage{amsthm}
-\usepackage{multicol,longtable,amscd}
-\usepackage{diagbox}%Make diagonal lines in tables
-\usepackage{booktabs}
-\usepackage{alltt}
-\usepackage[framemethod=tikz]{mdframed}% For highlighting paragraph backgrounds
-\usepackage{caption,subcaption}
+% 1. REPORT INFORMATION
+\newcommand{\CourseName}{Đồ án tổng hợp}
+\newcommand{\CourseCode}{}
+\newcommand{\ReportType}{Báo cáo}
+\newcommand{\ReportTitle}{Thích nghi SANA cho bài toán image-based virtual try-on}
+\newcommand{\InstructorName}{Nguyễn Đức Dũng}
+\newcommand{\ReportPlace}{HO CHI MINH CITY}
+\newcommand{\ReportYear}{2026}
+\newcommand{\StudentOneName}{Nguyễn Quang Tiến Đạt}
+\newcommand{\StudentOneID}{2410697}
+\newcommand{\StudentTwoName}{Nguyễn Ngọc Thạch}
+\newcommand{\StudentTwoID}{2413218}
 
+\newif\ifshowmemberlist
+\showmemberlistfalse
+\newif\ifshowfigurelist
+\showfigurelisttrue
+\newif\ifshowtablelist
+\showtablelisttrue
+
+% 2. PACKAGES AND TEMPLATE FORMATTING
+\usepackage{a4wide,epsfig,latexsym,multicol,array,hhline,fancyhdr}
+\usepackage{float}
+\usepackage{iftex}
+\ifPDFTeX
+    \usepackage{vntex}
+\else
+    \usepackage{fontspec}
+    % Use the template's Latin Modern fonts by filename for portable font lookup.
+    \setmainfont{lmroman10-regular.otf}[
+        BoldFont=lmroman10-bold.otf,
+        ItalicFont=lmroman10-italic.otf,
+        BoldItalicFont=lmroman10-bolditalic.otf]
+    \setsansfont{lmsans10-regular.otf}[
+        BoldFont=lmsans10-bold.otf,
+        ItalicFont=lmsans10-oblique.otf,
+        BoldItalicFont=lmsans10-boldoblique.otf]
+    \setmonofont{lmmono10-regular.otf}[
+        BoldFont=lmmonolt10-bold.otf,
+        ItalicFont=lmmono10-italic.otf,
+        BoldItalicFont=lmmonolt10-boldoblique.otf]
+\fi
+\usepackage{amsmath,amssymb,booktabs,longtable}
 \usepackage{lastpage}
-\usepackage[lined,boxed,commentsnumbered]{algorithm2e}
 \usepackage{enumerate}
-\usepackage{color}
-\usepackage{graphicx}							% Standard graphics package
-\usepackage{array}
-\usepackage{tabularx, caption}
+\usepackage{xcolor,colortbl}
+\usepackage{graphicx}
+\usepackage{tabularx,caption}
 \usepackage{multirow}
-\usepackage{multicol}
-\usepackage{rotating}
-\usepackage{graphics}
 \usepackage{geometry}
 \usepackage{setspace}
-\usepackage{epsfig}
 \usepackage{tikz}
-
-\usetikzlibrary{arrows,snakes,backgrounds,calc}
-\usepackage[unicode]{hyperref}
-\hypersetup{urlcolor=blue,linkcolor=black,citecolor=black,colorlinks=true} 
 \usepackage{listings}
+\usepackage[unicode,colorlinks]{hyperref}
+\usepackage{xurl}
 
-%\usepackage{pstcol} 								% PSTricks with the standard color package
-
-\usepackage[normalem]{ulem}
-
-\newtheorem{theorem}{{\bf Định lý}}
-\newtheorem{property}{{\bf Tính chất}}
-\newtheorem{proposition}{{\bf Mệnh đề}}
-\newtheorem{corollary}[proposition]{{\bf Hệ quả}}
-\newtheorem{lemma}[proposition]{{\bf Bổ đề}}
-\theoremstyle{definition}
-\newtheorem{exer}{Bài toán}
-\addtocontents{toc}{\protect\thispagestyle{empty}}
-% Remove page number in contents page. 
-\addtocontents{lof}{\protect\thispagestyle{empty}}
-% Remove page number in list of figure page. 
-\addtocontents{lot}{\protect\thispagestyle{empty}}
-% Remove page number in list of table page. 
-\def\thesislayout{	% A4: 210 × 297
-	\geometry{
-		a4paper,
-		total={160mm,240mm},  % fix over page
-		left=30mm,
-		top=22mm,
-            right=20mm,
-            bottom=20mm,
-	}
-}
-\def\thesisheadlayout{	% A4: 210 × 297
-	\geometry{
-		a4paper,
-		total={160mm,240mm},  % fix over page
-		left=30mm,
-		top=10mm,
-	}
-}
-\thesislayout
 \lstset{
-language=R,
-basicstyle=\footnotesize\sffamily,
-commentstyle=\ttfamily\color{black},
-numbers=left,
-numberstyle=\ttfamily\color{black}\footnotesize,
-stepnumber=1,
-numbersep=5pt,
-backgroundcolor=\color{white},
-showspaces=false,
-showstringspaces=false,
-showtabs=false,
-frame=single,
-tabsize=2,
-captionpos=b,
-breaklines=true,
-breakatwhitespace=false,
-title=\lstname,
-escapeinside={},
-keywordstyle={},
-morekeywords={}
+    basicstyle=\ttfamily\footnotesize,
+    backgroundcolor=\color{gray!10},
+    frame=single,
+    rulecolor=\color{gray!40},
+    breaklines=true,
+    keepspaces=true,
+    columns=fullflexible,
+    showstringspaces=false,
+    xleftmargin=0.5cm,
+    xrightmargin=0.5cm
 }
-%\usepackage{fancyhdr}
+\captionsetup[table]{name=Table}
+\captionsetup[figure]{name=Figure}
+\hypersetup{urlcolor=blue,linkcolor=black,citecolor=black,colorlinks=true,
+    pdftitle={Thích nghi SANA cho bài toán image-based virtual try-on},
+    pdfsubject={Báo cáo đồ án tổng hợp},
+    pdfauthor={\StudentOneName; \StudentTwoName}}
+\usetikzlibrary{arrows,snakes,backgrounds,arrows.meta,positioning,calc,fit}
+\definecolor{mathblue}{RGB}{0,114,188}
+
+\AtBeginDocument{\renewcommand{\listfigurename}{List of Figures}}
+\AtBeginDocument{\renewcommand{\listtablename}{List of Tables}}
+\AtBeginDocument{\renewcommand*\contentsname{Contents}}
+\AtBeginDocument{\renewcommand*\refname{References}}
+
+% Keep the existing logo in Images/ rather than moving it beside main.tex.
+\newcommand{\UniversityLogo}[1]{%
+    \IfFileExists{Images/hcmut.png}{%
+        \includegraphics[width=#1]{Images/hcmut.png}%
+    }{\rule{0pt}{#1}}%
+}
 \setlength{\headheight}{40pt}
 \pagestyle{fancy}
-\fancyhead{} % clear all header fields
-\renewcommand{\footruleskip}{1mm}
-
-\fancyhead[L]{
- \begin{tabular}{rl}
-    \begin{picture}(25,15)(0,0)
-    \put(0,-8){\includegraphics[width=10mm, height=10mm]{Images/hcmut.png}}
-    %\put(0,-8){\epsfig{width=10mm,figure=hcmut.eps}}
-   \end{picture}&
-	%\includegraphics[width=8mm, height=8mm]{hcmut.png} & %
-	\begin{tabular}{l}
-		\textbf{  Trường Đại Học Bách Khoa - Đại học Quốc gia TP.HCM }\\
-		\textbf{  Khoa Khoa Học \& Kỹ Thuật Máy Tính}
-	\end{tabular} 	
- \end{tabular}
+\fancyhead{}
+\fancyhead[L]{%
+    \begin{tabular}{rl}
+        \begin{picture}(25,15)(0,0)
+            \put(0,-8){\UniversityLogo{8mm}}
+        \end{picture}&
+        \begin{tabular}{l}
+            \textbf{\ttfamily Ho Chi Minh City University of Technology}\\
+            \textbf{\ttfamily Faculty of Computer Science and Engineering}
+        \end{tabular}
+    \end{tabular}%
 }
-\fancyhead[R]{
-	\begin{tabular}{l}
-		\tiny \bf \\
-		\tiny \bf 
-	\end{tabular}  }
-\fancyfoot{} % clear all footer fields
-\fancyfoot[L]{\scriptsize  Báo cáo Đồ án chuyên ngành/Đồ án kỹ thuật máy tính/Đồ án môn học (CO4029/CO4041/...) - HK1 2023 - 2024}
-\fancyfoot[R]{\scriptsize  Trang {\thepage}/\pageref{LastPage}}
-
+\fancyfoot{}
+\fancyfoot[L]{\scriptsize\ttfamily \ReportType\ -- \CourseName}
+\fancyfoot[R]{\scriptsize\ttfamily Page \thepage/\pageref{LastPage}}
 \renewcommand{\headrulewidth}{0.3pt}
 \renewcommand{\footrulewidth}{0.3pt}
 
-%%%
 \setcounter{secnumdepth}{4}
-\setcounter{tocdepth}{3}
+% Keep the report's compact table of contents.
+\setcounter{tocdepth}{2}
 \makeatletter
-\newcounter {subsubsubsection}[subsubsection]
-\renewcommand\thesubsubsubsection{\thesubsubsection .\@alph\c@subsubsubsection}
+\newcounter{subsubsubsection}[subsubsection]
+\renewcommand\thesubsubsubsection{\thesubsubsection.\@alph\c@subsubsubsection}
 \newcommand\subsubsubsection{\@startsection{subsubsubsection}{4}{\z@}%
-                                     {-3.25ex\@plus -1ex \@minus -.2ex}%
-                                     {1.5ex \@plus .2ex}%
-                                     {\normalfont\normalsize\bfseries}}
-\newcommand*\l@subsubsubsection{\@dottedtocline{3}{10.0em}{4.1em}}
+    {-3.25ex\@plus -1ex\@minus -.2ex}%
+    {1.5ex\@plus .2ex}%
+    {\normalfont\normalsize\bfseries}}
+\newcommand*\l@subsubsubsection{\@dottedtocline{4}{10.0em}{4.1em}}
 \newcommand*{\subsubsubsectionmark}[1]{}
+\providecommand*{\toclevel@subsubsubsection}{4}
 \makeatother
 
-\everymath{\color{black}}%make in-line maths symbols blue to read/check easily
-
-\sloppy
-\captionsetup[figure]{labelfont={small,bf},textfont={small,it},belowskip=-1pt,aboveskip=-9pt}
-%space remove between caption, figure, and text
-\captionsetup[table]{labelfont={small,bf},textfont={small,it},belowskip=-1pt,aboveskip=7pt}
-\setlength{\floatsep}{5pt plus 2pt minus 2pt}
-\setlength{\textfloatsep}{5pt plus 2pt minus 2pt}
-\setlength{\intextsep}{10pt plus 2pt minus 2pt}
-
-\thesislayout
+% Compatibility with the existing report equations, tables and TikZ figures.
+\numberwithin{equation}{section}
+\numberwithin{figure}{section}
+\numberwithin{table}{section}
+\setlength{\emergencystretch}{2em}
+\widowpenalty=10000
+\clubpenalty=10000
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{5}
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\floatpagefraction}{0.8}
+\setlength{\textfloatsep}{12pt}
+\setlength{\floatsep}{10pt}
+\setlength{\intextsep}{8pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\definecolor{reportblue}{HTML}{DCEAF5}
+\definecolor{reportgreen}{HTML}{E4EFE6}
+\definecolor{reportorange}{HTML}{FAEAD6}
+\tikzset{box/.style={draw=black!65,rounded corners=2pt,align=center,
+  minimum height=9mm,text width=30mm,inner sep=4pt,font=\small},
+  flow/.style={-{Latex[length=2mm]},thick,draw=black!70}}
+\tikzset{every picture/.append style={scale=0.98,transform shape}}
+\newcommand{\reportimage}[4]{%
+    \begin{figure}[htbp]\centering
+    \IfFileExists{Images/#1}{\includegraphics[width=0.94\linewidth]{Images/#1}}{%
+        \fbox{\begin{minipage}[c][#2][c]{0.90\linewidth}\centering
+            \small #3\par\medskip\texttt{\detokenize{Images/#1}}
+        \end{minipage}}}
+    \caption{#4}\label{fig:#1}\end{figure}}
 
 \begin{document}
+\hypersetup{pageanchor=false}
 
+% 3. COVER PAGE
 \begin{titlepage}
-\begin{tikzpicture}[remember picture, overlay]
-  \draw[line width = 4pt] ($(current page.north west) + (0.4in,-0.5in)$) rectangle ($(current page.south east) + (-0.4in,0.5in)$);
-  \draw[line width=1.5pt]
-    ($ (current page.north west) + (0.45in,-0.55in) $)
-    rectangle
-    ($ (current page.south east) + (-0.45in,0.55in) $);
-\end{tikzpicture}
-
 \begin{center}
-\LARGE \textbf{ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH} \\
-\vspace{0.2cm}
-\LARGE \textbf{TRƯỜNG ĐẠI HỌC BÁCH KHOA} \\
-\vspace{0.2cm}
-\LARGE \textbf{KHOA KHOA HỌC VÀ KĨ THUẬT MÁY TÍNH}
+    VIETNAM NATIONAL UNIVERSITY, HO CHI MINH CITY\\
+    UNIVERSITY OF TECHNOLOGY\\
+    FACULTY OF COMPUTER SCIENCE AND ENGINEERING
 \end{center}
 
-\vspace{0.3cm}
-
-\begin{figure}[h!]
+\vspace{1cm}
 \begin{center}
-\includegraphics[width=4cm]{Images/hcmut.png}
+    \UniversityLogo{3cm}
 \end{center}
-\end{figure}
+\vspace{1cm}
 
 \begin{center}
-\begin{tabular}{c}
-\multicolumn{1}{c}{\textbf{{\LARGE BÁO CÁO}}}\\
-\\{\textbf{{\LARGE ĐỒ ÁN CHUYÊN NGÀNH}}}
-\\{\textbf{{\LARGE ĐỒ ÁN KỸ THUẬT MÁY TÍNH}}}
-\\{\textbf{{\LARGE ĐỒ ÁN MÔN HỌC}}}
-\\ \textit{(SV chọn tên môn học cho phù hợp)}
-\\
-\\
-\textbf{\LARGE TÊN ĐỀ TÀI}
-\\ \textit{(size tuỳ theo số lượng từ)}
+\begin{minipage}{0.92\textwidth}
+    {\raggedright\Large\bfseries \CourseName\par}
+    \vspace{0.5cm}
+    \hrule
+    \vspace{0.4cm}
+    {\raggedright\Large\bfseries \ReportType\par}
+    \vspace{0.4cm}
+    {\centering\Huge\bfseries\itshape \ReportTitle\par}
+    \vspace{0.5cm}
+    \hrule
+\end{minipage}
+\end{center}
 
-\\ \vspace{0.5cm} {\Large NGÀNH: ................................}
+\vspace{2cm}
+\begin{center}
+\begin{tabular}{rl}
+    \hspace{2cm}\textbf{Instructor(s)}: & \InstructorName\\[10pt]
+    \textbf{Students}: & \StudentOneName\ -- \StudentOneID\\
+    & \StudentTwoName\ -- \StudentTwoID\\
 \end{tabular}
 \end{center}
-\vspace{0.5cm}
-\begin{table}[h]
-\begin{tabular}{rll}
-\hspace{6 cm} &  \textbf{\Large HỘI ĐỒNG:} {\Large ................................}
-\\
-\\
-\hspace{6 cm} &   \textbf{\Large GVHD:} {\Large ................................}
-\\
-\\
-\hspace{6 cm}  &   \textbf{\Large TKHĐ:} {\Large ................................}
-\\
-\\
-% TKHĐ là THƯ KÝ HỘI ĐỒNG
-\hspace{6 cm} &     \textbf{$\;$ $\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$$\;$ \Large ---o0o---} 
-\\
-\\
-\hspace{6 cm} &   \textbf{\Large SVTH1:} {\Large .....Họ \& Tên...........(MSSV)}
-\\
-\\
-\hspace{6 cm}&   \textbf{\Large SVTH2:}  {\Large .....Họ \& Tên...........(MSSV)}
-\\
-\\
-\hspace{6 cm} &   \textbf{\Large SVTH3:}  {\Large .....Họ \& Tên...........(MSSV)}
-\\
-\\
-\end{tabular}
-\end{table}
-\vspace{0.5cm}
+\vfill
 \begin{center}
-{\Large TP. HỒ CHÍ MINH, THÁNG/NĂM (BẢO VỆ) }
+    {\footnotesize \ReportPlace, \ReportYear}
 \end{center}
 \end{titlepage}
-%\thispagestyle{empty}
-\newpage
-%%%%%%%%%%%%%%%%%INTRO%%%%%%%%%%%%%%%%%%%
+
+% 4. FRONT MATTER AND LISTS
+\pagenumbering{roman}
+\hypersetup{pageanchor=true}
 \input{Intro/LoiCamOn}
-\input{Intro/LoiCamDoan}
-\section*{Tóm tắt}
-\addcontentsline{toc}{section}{Tóm tắt}
-\thispagestyle{empty}
 \clearpage
-\pagenumbering{arabic}
+\input{Intro/LoiCamDoan}
+\clearpage
+\input{Intro/TomTat}
+\clearpage
+\begingroup
+\small\setstretch{1}\setlength{\parskip}{0pt}
 \tableofcontents
-\newpage
-\phantomsection
-\addcontentsline{toc}{section}{Danh mục hình}
-\listoffigures
-\newpage
-\phantomsection
-\addcontentsline{toc}{section}{Danh mục bảng}
-\listoftables
-\newpage
-\setcounter{page}{1}
+\endgroup
+\clearpage
+\ifshowfigurelist
+    \phantomsection
+    \addcontentsline{toc}{section}{\listfigurename}
+    \listoffigures
+\fi
+\ifshowtablelist
+    \ifshowfigurelist\bigskip\fi
+    \phantomsection
+    \addcontentsline{toc}{section}{\listtablename}
+    \listoftables
+\fi
+\clearpage
+\input{Intro/TuVietTat}
+\clearpage
 
-%%%%%%%%%%%%%%%%%CONTENTS%%%%%%%%%%%%%%%%%%%
+% 5. OPTIONAL MEMBER LIST
+\ifshowmemberlist
+    \section*{Member list}
+    \phantomsection\addcontentsline{toc}{section}{Member list}
+    \begin{table}[H]
+        \centering
+        \begin{tabular}{|c|l|c|}
+            \hline
+            \textbf{No.} & \textbf{Fullname} & \textbf{Student ID}\\
+            \hline
+            1 & \StudentOneName & \StudentOneID\\\hline
+            2 & \StudentTwoName & \StudentTwoID\\\hline
+        \end{tabular}
+        \caption{Member list}\label{tab:members}
+    \end{table}
+    \clearpage
+\fi
+
+% 6. REPORT CONTENT: RETAIN THE EXISTING FILE ORGANIZATION
+\pagenumbering{arabic}
 \input{Contents/GioiThieu/GioiThieu}
-
 \newpage
+\input{Contents/CongTrinhLienQuan/CongTrinhLienQuan}
+\clearpage
 \input{Contents/CoSoLyThuyet/CoSoLyThuyet}
-
-\newpage
+\clearpage
 \input{Contents/PhuongPhapVaTrienKhai/PhuongPhapVaTrienKhai}
-
-\newpage
+\clearpage
 \input{Contents/ThucNghiemVaThaoLuan/ThucNghiemVaThaoLuan}
-
-\newpage
+\clearpage
 \input{Contents/KetLuan/KetLuan}
-
-%%%%%%%%%%%%%%%%%OUTRO%%%%%%%%%%%%%%%%%%%
-\newpage
-\section*{Tài liệu tham khảo}
-\addcontentsline{toc}{section}{Tài liệu tham khảo}
+\clearpage
+\phantomsection\addcontentsline{toc}{section}{\refname}
+\input{Outro/TaiLieuThamKhao}
+\clearpage
+\appendix
+\input{Outro/PhuLuc}
 \end{document}
-
-

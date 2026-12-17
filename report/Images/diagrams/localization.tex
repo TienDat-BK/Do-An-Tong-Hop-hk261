@@ -1,0 +1,16 @@
+\begin{tikzpicture}
+\begin{scope}[shift={(0,0)}]
+  \fill[reportblue] (0,0) rectangle (3,4);
+  \fill[reportorange] (0.5,1.1) rectangle (2.5,2.8);
+  \draw (0,0) rectangle (3,4);
+  \draw[step=0.5,gray!45,very thin] (0,0) grid (3,4);
+  \node[font=\small,align=center] at (1.5,-0.6) {Noisy query grid\\schematic edit region};
+  \node[circle,fill=black,inner sep=1.5pt] (q) at (1,3.5) {};
+  \node[circle,fill=black,inner sep=1.5pt] (qe) at (1.5,2) {};
+\end{scope}
+\node[box,text width=25mm,fill=reportgreen] (g) at (9.2,2) {Garment keys\\$\mathcal G$};
+\draw[flow] (q)--node[above,sloped,font=\small]{outside: penalized}(g.north west);
+\draw[flow,dashed] (qe)--node[below,sloped,font=\small]{inside: reduced penalty}(g.south west);
+\node[font=\small,align=center] at (6.5,0)
+  {Penalty at query $i$:\\$(1-\overline M_i)\,a_i$};
+\end{tikzpicture}

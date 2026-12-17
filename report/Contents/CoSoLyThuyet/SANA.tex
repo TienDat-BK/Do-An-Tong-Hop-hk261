@@ -1,1 +1,24 @@
-\subsection{Kiến trúc SANA và lý do thử nghiệm cho bài toán VTON}
+﻿\subsection{Kiến trúc SANA}
+\label{subsec:sana}
+
+SANA là text-to-image backbone được thiết kế để sinh ảnh độ phân giải cao với chi phí tính toán được kiểm soát~\cite{xie2024sana}. Các thành phần liên quan trực tiếp đến đồ án gồm DC-AE, linear self-attention và Mix-FFN.
+
+DC-AE giảm kích thước không gian của ảnh trước khi denoiser xử lý~\cite{chen2025dcae}. Biến thể F32C32 dùng trong đồ án giảm mỗi chiều 32 lần và tạo latent có 32 channel. Với patch size 1, ảnh $512\times1024$ theo thứ tự width $\times$ height tạo $16\times32=512$ token. DC-AE được giữ frozen trong fine-tune.
+
+Linear attention tổ chức lại phép tính để tránh dựng ma trận quan hệ $N\times N$ giữa mọi token. Xét một head, với $\phi(x)=\operatorname{ReLU}(x)$, đầu ra tại query $i$ có dạng
+\begin{equation}
+o_i=
+\frac{\phi(q_i)^\top\left(\sum_{j=1}^{N}\phi(k_j)v_j^\top\right)}
+{\phi(q_i)^\top\left(\sum_{j=1}^{N}\phi(k_j)\right)+\varepsilon}.
+\label{eq:linearattention}
+\end{equation}
+Với head dimension cố định, chi phí tăng tuyến tính theo chiều dài chuỗi. Normalizer trong công thức này cũng là cơ sở tính garment attention share ở Phần~\ref{subsec:attentionloss}.
+
+Mix-FFN sử dụng pointwise và depthwise convolution để xử lý feature trên lưới 2D. Dù backbone được chọn không dùng positional embedding tường minh, các phép convolution vẫn phụ thuộc quan hệ lân cận không gian. Khi kết hợp nhiều ảnh, cần giữ đúng lưới của từng luồng trước bước Mix-FFN.
+
+\begin{figure}[htbp]
+\centering
+\input{Images/diagrams/sana_block}
+\caption[Các thành phần của SANA block]{Linear attention, Mix-FFN và timestep modulation trong SANA block. Sơ đồ lược giản theo~\cite{xie2024sana}.}
+\label{fig:sanablock}
+\end{figure}

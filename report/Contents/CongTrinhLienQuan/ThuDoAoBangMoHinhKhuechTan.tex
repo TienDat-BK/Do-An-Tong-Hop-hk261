@@ -1,0 +1,12 @@
+﻿\subsection{Các phương pháp warping-based}
+
+Khảo sát của Fu và cộng sự~\cite{fu2026survey} phân biệt virtual try-on dựa trên mô hình 3D và trên ảnh 2D. Với hướng image-based, ba nhiệm vụ thường gặp là trích xuất đặc trưng, căn chỉnh trang phục và image synthesis. Các phương pháp warping-based thực hiện phép biến đổi hình học trước khi tổng hợp ảnh đầu ra.
+
+VITON~\cite{han2018viton} sử dụng chiến lược coarse-to-fine để chuyển trang phục sang ảnh người. CP-VTON~\cite{wang2018cpvton} phát triển geometric matching module có thể học để ước lượng TPS và composition mask nhằm giữ đặc trưng áo. Các phương pháp này duy trì liên hệ trực tiếp với texture gốc, nhưng phép biến đổi 2D gặp khó khăn trước nếp gấp, tư thế phức tạp và vùng bị che khuất. Sai số warping có thể tạo đường viền lệch hoặc texture kéo giãn trong ảnh kết quả.
+
+\begin{figure}[htbp]
+\centering
+\input{Images/diagrams/taxonomy}
+\caption[Các hướng xử lý image-based virtual try-on]{So sánh căn chỉnh hình học tường minh và correspondence được học trong quá trình sinh ảnh, tổng hợp từ~\cite{fu2026survey}. Sơ đồ do nhóm xây dựng.}
+\label{fig:taxonomy}
+\end{figure}

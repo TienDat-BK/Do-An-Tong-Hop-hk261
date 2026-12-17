@@ -1,0 +1,20 @@
+{
+  "manifest": "D:\\HK261\\Do-An-Tong-Hop-hk261\\report\\figure_assets\\manifest.csv",
+  "manifest_sha256": "ffb58fd588fc29ca1fdfeaa8ce8516fd05c9f117f465efec281377ff5b463102",
+  "sizes": {
+    "noisy": [
+      1024,
+      512
+    ],
+    "person": [
+      1024,
+      512
+    ],
+    "garment": [
+      512,
+      512
+    ]
+  },
+  "jpeg_quality": 95,
+  "limit": 1
+}

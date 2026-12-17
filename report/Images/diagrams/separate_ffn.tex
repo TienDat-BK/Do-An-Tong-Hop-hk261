@@ -1,0 +1,12 @@
+\begin{tikzpicture}
+\node[box,text width=27mm] (x) at (0,0) {Joint tokens\\split by lengths};
+\node[box,text width=31mm,fill=reportblue] (np) at (4.4,1.2) {Noisy + person grids\\$2B\times d\times32\times16$};
+\node[box,text width=31mm,fill=reportgreen] (g) at (4.4,-1.2) {Garment grids\\$B\times d\times16\times16$};
+\node[box,text width=25mm,fill=reportorange] (f1) at (8.5,1.2) {Mix-FFN};
+\node[box,text width=25mm,fill=reportorange] (f2) at (8.5,-1.2) {Mix-FFN};
+\node[font=\small,align=center] at (8.5,0) {Shared\\weights};
+\node[box,text width=24mm] (cat) at (12,0) {Flatten\\concatenate};
+\draw[flow] (x.east) -| (np.west); \draw[flow] (x.east) -| (g.west);
+\draw[flow] (np)--(f1); \draw[flow] (g)--(f2);
+\draw[flow] (f1.east) -| (cat.north); \draw[flow] (f2.east) -| (cat.south);
+\end{tikzpicture}

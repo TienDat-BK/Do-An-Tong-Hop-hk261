@@ -1,0 +1,15 @@
+\begin{tikzpicture}[node distance=7mm]
+\node[box,text width=24mm] (x) at (0,0) {Tokens\\$X$};
+\node[box,text width=30mm,fill=reportblue] (a) at (4,0) {Norm + modulation\\Linear attention};
+\node[box,text width=30mm,fill=reportgreen] (f) at (8.5,0) {Norm + modulation\\2D Mix-FFN};
+\node[circle,draw,inner sep=2pt] (s1) at (6.25,0) {$+$};
+\node[circle,draw,inner sep=2pt] (s2) at (10.75,0) {$+$};
+\draw[flow] (x)--(a); \draw[flow] (a)--(s1);
+\draw[flow] (s1)--(f); \draw[flow] (f)--(s2);
+\draw[flow] (s2)--(11.7,0);
+\draw[flow] (x.north) |- (6.25,1.3) -- (s1.north);
+\draw[flow] (6.25,0.1) -- (6.25,0.8) -| (s2.north);
+\node[font=\small,align=center] (t) at (6,-1.7) {Timestep embedding\\scale / shift / gate};
+\draw[flow,dashed] (t.west) -| (a.south);
+\draw[flow,dashed] (t.east) -| (f.south);
+\end{tikzpicture}

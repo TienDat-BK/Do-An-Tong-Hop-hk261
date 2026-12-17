@@ -1,0 +1,11 @@
+\begin{tikzpicture}[node distance=6mm]
+\node[box,text width=34mm,fill=reportblue] (a) at (0,1.1) {Person / garment\\feature extraction};
+\node[box,text width=38mm,fill=reportgreen] (b) at (5,1.1) {Explicit warping\\TPS / appearance flow};
+\node[box,text width=30mm,fill=reportorange] (c) at (10,1.1) {Image\\synthesis};
+\node[box,text width=38mm,fill=reportgreen] (d) at (5,-1.1) {Learned correspondence\\inside generator};
+\node[box,text width=30mm,fill=reportorange] (e) at (10,-1.1) {Conditional\\diffusion model};
+\draw[flow] (a) -- (b);
+\draw[flow] (b) -- (c);
+\draw[flow] (a.south) |- (d.west);
+\draw[flow] (d) -- (e);
+\end{tikzpicture}

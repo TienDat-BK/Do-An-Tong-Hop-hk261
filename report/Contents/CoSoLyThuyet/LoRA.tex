@@ -1,0 +1,10 @@
+﻿\subsection{Low-Rank Adaptation}
+
+LoRA giữ cố định trọng số pretrained $W_0$ và học phần cập nhật dưới dạng tích hai ma trận có rank nhỏ~\cite{hu2022lora}:
+\begin{equation}
+y=W_0x+\frac{\alpha}{r}BAx,
+\label{eq:lora}
+\end{equation}
+với $A\in\mathbb R^{r\times d_{\mathrm{in}}}$, $B\in\mathbb R^{d_{\mathrm{out}}\times r}$. Rank $r$ xác định kích thước adapter, còn $\alpha$ điều chỉnh độ lớn cập nhật. Số tham số cần học cho một projection giảm từ $d_{\mathrm{out}}d_{\mathrm{in}}$ xuống $r(d_{\mathrm{in}}+d_{\mathrm{out}})$.
+
+Trong đồ án, LoRA được dùng để thích nghi các projection self-attention. Checkpoint có thể lưu adapter cùng cấu hình để nạp lại với pretrained backbone, thuận tiện cho việc thử nhiều phương án fine-tune.

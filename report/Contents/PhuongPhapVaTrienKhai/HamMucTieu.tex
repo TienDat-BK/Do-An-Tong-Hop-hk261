@@ -1,0 +1,54 @@
+﻿\subsection{Hàm mục tiêu huấn luyện}
+
+\subsubsection{Flow matching loss}
+\label{subsec:flowloss}
+
+Trainer lấy $u\sim\mathcal N(0,1)$ và xác định mức noise theo shifted logit-normal schedule:
+\begin{equation}
+k=\lfloor T\,\operatorname{sigmoid}(u)\rfloor,\qquad
+a=k/T,\qquad \sigma=\frac{\gamma a}{1+(\gamma-1)a}.
+\label{eq:shiftedschedule}
+\end{equation}
+$T$ là số mức timestep và $\gamma$ là flow shift. Với noise $\epsilon$ độc lập cho từng mẫu, $z_\sigma$ được tạo theo Công thức~\eqref{eq:linearpath}. Mô hình nhận $t=\lfloor T\sigma\rfloor$ và tối ưu
+\begin{equation}
+\mathcal L_{\mathrm{flow}}
+=\mathbb E\left[\frac{\|v_\theta(z_\sigma,t,z_p,z_g)-(\epsilon-z_y)\|_2^2}{CH_nW_n}\right].
+\label{eq:flowloss}
+\end{equation}
+MSE được lấy trung bình trên batch và toàn bộ velocity tensor.
+
+\subsubsection{Attention localization loss}
+\label{subsec:attentionloss}
+
+Để hạn chế garment feature ảnh hưởng ngoài vùng thay đồ, đồ án tính tỷ lệ attention của noisy query $i$ dành cho nhóm garment key:
+\begin{equation}
+a_i^{(l,h)}
+=\frac{\phi(q_i)^\top\sum_{j\in\mathcal G}\phi(k_j)}
+{\phi(q_i)^\top\sum_{j\in\mathcal S}\phi(k_j)+\varepsilon}.
+\label{eq:garmentshare}
+\end{equation}
+$\mathcal G$ là tập garment token, $\mathcal S$ là toàn chuỗi, còn $l,h$ chỉ block và head. Công thức tái sử dụng query, key và normalizer của linear attention, không cần dựng attention matrix đầy đủ.
+
+Gọi $\mathcal B_+$ là tập mẫu có mask hợp lệ, auxiliary loss được tính bởi
+\begin{equation}
+\mathcal L_{\mathrm{attn}}
+=\frac{\sum_{b\in\mathcal B_+}\sum_{l=1}^{L}\sum_{h=1}^{H_a}\sum_{i=1}^{N_n}
+(1-\overline M_{b,i})a_{b,i}^{(l,h)}}
+{|\mathcal B_+|LH_aN_n}.
+\label{eq:attnloss}
+\end{equation}
+Mask rỗng trong cache được bỏ qua; nếu toàn bộ mask không hợp lệ thì auxiliary loss bằng zero. Loss lấy trung bình trên toàn query, không chuẩn hóa riêng theo diện tích ngoài vùng edit.
+
+\begin{figure}[htbp]
+\centering
+\input{Images/diagrams/localization}
+\caption[Attention localization loss]{Trọng số $1-\overline M$ phạt garment attention ở vùng cần bảo toàn. Đây là sơ đồ supervision, không phải heatmap thực nghiệm.}
+\label{fig:localization}
+\end{figure}
+
+Mục tiêu tổng là
+\begin{equation}
+\mathcal L=\mathcal L_{\mathrm{flow}}+\lambda_{\mathrm{attn}}\mathcal L_{\mathrm{attn}}.
+\label{eq:totalloss}
+\end{equation}
+Khi tắt auxiliary loss, mô hình chỉ tối ưu flow MSE. Localization loss hướng sự tương tác về vùng thay đồ nhưng không ràng buộc trực tiếp pixel ngoài vùng edit; preservation vẫn cần được đánh giá trên ảnh sinh.

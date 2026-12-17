@@ -1,1 +1,14 @@
-\subsection{Phát biểu bài toán, đầu vào và đầu ra}
+﻿\subsection{Phát biểu bài toán}
+\label{subsec:problem}
+
+Với ảnh người nguồn $I_p$ và garment reference $I_g$, mục tiêu là học hàm sinh ảnh có điều kiện
+\begin{equation}
+    \widehat I=F_\theta(I_p,I_g;\xi),
+\end{equation}
+trong đó $\theta$ là tham số mô hình và $\xi$ là yếu tố ngẫu nhiên của sampling. Ảnh $\widehat I$ cần thể hiện đúng trang phục tham chiếu, đồng thời duy trì danh tính, tư thế và nội dung ngoài vùng thay đồ.
+
+Mỗi mẫu train gồm $(I_p,I_g,I_y)$, với $I_y$ là target image có trang phục tương ứng $I_g$. Person source và target cần có bố cục tương đồng để supervision tập trung vào thay trang phục. Khi bật attention localization loss, edit mask $M$ được dùng để tính loss, không phải điều kiện suy luận.
+
+\reportimage{triplet_example.png}{32mm}
+{Person source, garment reference và target.}
+{Bộ ba từ mẫu CURVTON Easy công khai: source person, garment và synthetic target do dataset cung cấp~\cite{curvtonsample}.}

@@ -1,0 +1,12 @@
+\begin{tikzpicture}
+\node[box,text width=28mm,fill=reportorange] (n) at (0,1.8) {Noisy latent\\$z_\sigma$};
+\node[box,text width=28mm,fill=reportblue] (p) at (0,0) {Person latent\\$z_p$};
+\node[box,text width=28mm,fill=reportgreen] (g) at (0,-1.8) {Garment latent\\$z_g$};
+\node[box,text width=36mm] (e) at (4.2,0) {Shared patch embedding\\+ stream embedding};
+\node[box,text width=36mm,fill=reportblue] (a) at (9.3,0) {Joint self-attention\\Separate-grid FFN\\28 blocks};
+\node[box,text width=36mm,fill=reportorange] (o) at (9.3,-2.2) {Noisy tokens only\\Output head\\$\widehat v$};
+\draw[flow] (n.east) -| (e.north);
+\draw[flow] (p)--(e); \draw[flow] (g.east) -| (e.south);
+\draw[flow] (e)--node[above,font=\scriptsize] {concat} (a);
+\draw[flow] (a)--(o);
+\end{tikzpicture}

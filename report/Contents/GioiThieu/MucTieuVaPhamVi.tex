@@ -1,1 +1,5 @@
-\subsection{Mục tiêu, phạm vi và các hạng mục của đồ án}
+﻿\subsection{Mục tiêu và phạm vi đề tài}
+
+Đồ án xây dựng pipeline thích nghi SANA 1.0 0.6B cho image-based virtual try-on. Các nội dung chính gồm tổ chức ba luồng latent trong một denoiser, fine-tune bằng LoRA, bổ sung attention localization loss và thực hiện mask-free sampling. Pretrained SANA và DC-AE được kế thừa; phần hiện thực tập trung vào cách kết hợp điều kiện ảnh và quy trình xử lý dữ liệu.
+
+Phạm vi nghiên cứu là ảnh tĩnh RGB, chủ yếu với dữ liệu upper-body chuẩn bị từ manifest CURVTON của dự án. Pipeline gồm preprocessing, cache latent và mask, huấn luyện, quản lý checkpoint và suy luận bằng Python, PyTorch cùng Diffusers. 

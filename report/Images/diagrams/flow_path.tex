@@ -1,0 +1,12 @@
+\begin{tikzpicture}
+\draw[thick] (0,0)--(11.8,0);
+\foreach \x/\s in {0/0,3/0.25,6/0.5,9/0.75,11.8/1}{
+  \draw (\x,-0.12)--(\x,0.12);
+  \node[below,font=\small] at (\x,-0.15) {$\sigma=\s$};
+}
+\node[align=center,font=\small] at (0,0.9) {Target latent\\$z_y$};
+\node[align=center,font=\small] at (11.8,0.9) {Gaussian noise\\$\epsilon$};
+\node[draw,fill=reportorange,rounded corners,align=center,font=\small] at (6,1.1)
+  {$z_\sigma=(1-\sigma)z_y+\sigma\epsilon$\\$v^\star=\epsilon-z_y$};
+\draw[flow] (10.6,-1.1)--node[below,font=\small]{Sampling: decreasing $\sigma$}(1.2,-1.1);
+\end{tikzpicture}

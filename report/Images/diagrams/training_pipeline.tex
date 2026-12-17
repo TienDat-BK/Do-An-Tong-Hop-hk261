@@ -1,0 +1,18 @@
+\begin{tikzpicture}
+\node[box,text width=30mm] (p) at (0,2.4) {Person / garment\\$I_p,I_g$};
+\node[box,text width=30mm,fill=reportblue] (enc1) at (4,2.4) {Frozen DC-AE\\$z_p,z_g$};
+\node[box,text width=30mm] (y) at (0,0.4) {Target\\$I_y$};
+\node[box,text width=30mm,fill=reportblue] (enc2) at (4,0.4) {Frozen DC-AE\\$z_y$};
+\node[box,text width=30mm,fill=reportorange] (mix) at (8,0.4) {Noise mixing\\$z_\sigma,t,v^\star$};
+\node[box,text width=30mm,fill=reportgreen] (dit) at (8,2.4) {Three-stream SANA\\$\widehat v$, garment share};
+\node[box,text width=30mm,fill=reportorange] (loss) at (8,-1.6) {Flow MSE\\+ attention loss};
+\node[box,text width=30mm] (mask) at (4,-1.6) {Edit mask\\supervision only};
+\draw[flow] (p)--(enc1); \draw[flow] (enc1)--(dit);
+\draw[flow] (y)--(enc2); \draw[flow] (enc2)--(mix);
+\draw[flow] (mix)--(dit);
+\draw[flow] (mask)--(loss);
+\draw[flow] (mix)--(loss);
+\draw[flow] (dit.east)--(10.5,2.4)--(10.5,-1.6)--(loss.east);
+\draw[flow,dashed] (loss.south)--(8,-2.5)--(11.3,-2.5)--(11.3,3.4)--(8,3.4)--(dit.north);
+\node[font=\small,align=center] at (4,-2.6) {Backward updates adapters\\and optional stream embedding};
+\end{tikzpicture}

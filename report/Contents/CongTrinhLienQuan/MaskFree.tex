@@ -1,0 +1,5 @@
+﻿\subsection{Mask-free virtual try-on}
+
+Mask-based virtual try-on dùng edit mask để chỉ định vùng cần thay đổi. Cách này hỗ trợ định vị nhưng có thể làm mất thông tin ở vùng bị xóa hoặc giữ lại áo cũ nếu mask không đủ rộng. Mask-free giữ nguyên ảnh nguồn ở đầu vào và học vị trí chỉnh sửa từ garment reference. Đổi lại, mô hình phải phân biệt nội dung cần thay thế với nội dung cần bảo toàn.
+
+BooW-VTON~\cite{zhang2024boow} kết hợp pseudo-data training, augmentation và try-on localization loss để hạn chế ảnh hưởng của garment feature ngoài vùng thay đồ. Mask vẫn được dùng để tạo supervision, dù không phải đầu vào suy luận. Đồ án tiếp cận cùng yêu cầu định vị, nhưng xây dựng penalty trên garment attention share trong joint linear attention của SANA.

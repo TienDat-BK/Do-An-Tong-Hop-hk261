@@ -1,0 +1,14 @@
+\begin{tikzpicture}
+\node[box,text width=28mm] (i) at (0,1.4) {Person + garment};
+\node[box,text width=28mm,fill=reportblue] (e) at (4,1.4) {DC-AE encoder\\$z_p,z_g$};
+\node[box,text width=28mm,fill=reportgreen] (s) at (8.2,1.4) {SANA denoiser\\$\widehat v_k$};
+\node[box,text width=28mm] (n) at (0,-0.8) {Gaussian noise\\$z_{\sigma_K}$};
+\node[box,text width=28mm,fill=reportorange] (d) at (8.2,-0.8) {Flow scheduler\\$z_{\sigma_{k-1}}$};
+\node[box,text width=28mm,fill=reportblue] (dec) at (8.2,-2.8) {DC-AE decoder\\$\widehat I$};
+\draw[flow] (i)--(e); \draw[flow] (e)--(s);
+\draw[flow] (n)--node[above,font=\small]{initialize}(d);
+\draw[flow] (s)--(d);
+\draw[flow] (d.east)--(10.5,-0.8)--(10.5,1.4)--(s.east);
+\node[font=\small,align=center] at (11.1,0.3) {repeat\\$K$ steps};
+\draw[flow] (d)--node[right,font=\small]{final latent}(dec);
+\end{tikzpicture}

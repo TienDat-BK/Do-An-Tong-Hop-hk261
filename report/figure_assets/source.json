@@ -1,0 +1,11 @@
+﻿{
+    "dataset":  "curvton2/curvton2",
+    "revision":  "cee932fc2ad3c8e5495d5cd32cecfd37d9ff8243",
+    "paths":  {
+                  "person":  "sample_dataset/easy/female/initial_person_image/fh_000096_e01.png",
+                  "garment":  "sample_dataset/easy/female/cloth_image/fh_000096_e01_fc_014049_huipil.png",
+                  "target":  "sample_dataset/easy/female/tryon_image/fh_000096_e01_fc_014049_huipil.png"
+              },
+    "purpose":  "Public sample for pipeline illustrations; not asserted to belong to the training subset",
+    "license":  "CC BY-NC 4.0 with additional dataset terms"
+}
