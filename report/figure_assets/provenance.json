@@ -65,5 +65,77 @@
     "input": "prepared/target/target.png",
     "device": "cpu",
     "revision": "6f7b3f3b289a439a11ef4fb1034989fd4b9a4766"
+  },
+  "reference_figures": {
+    "catvton_overview": {
+      "source": "paper/catvton.pdf",
+      "source_sha256": "f1c74456795c29eeb0cc927ea9cfc22a5458539a2d4b623d4237e7c263dd8a6e",
+      "pdf_page": 4,
+      "crop_rect_pt": [
+        106,
+        70,
+        505,
+        256
+      ],
+      "output": "report/Images/paper_figures/catvton_overview.pdf",
+      "original_figure": 3,
+      "citation": "chong2025catvton",
+      "url": "https://arxiv.org/abs/2407.15886v2",
+      "output_sha256": "62bf26f8a0f2ce73d6560e11d648217332eb5909fcb51c20ae5a35ebcd773b45"
+    },
+    "sana_benchmark": {
+      "source": "paper/SANA.pdf",
+      "source_sha256": "cd4c3c0aac53c8b151cdd9d19abc7867f27324094bfe45decb225450a2761d0d",
+      "pdf_page": 4,
+      "crop_rect_pt": [
+        303,
+        520,
+        505,
+        640
+      ],
+      "output": "report/Images/paper_figures/sana_benchmark.pdf",
+      "original_figure": 4,
+      "citation": "xie2024sana",
+      "url": "https://arxiv.org/abs/2410.10629v3",
+      "scope": "Text-to-image, 1024x1024, A100; not a benchmark of the project virtual try-on pipeline",
+      "output_sha256": "9f93c399352ecf3fbdf444c9e2d127f3a453ec7d3869609d5cb8619ca2dcf3da"
+    },
+    "catvton_observation": {
+      "source": "CatVTON_testing/test CatVTON.docx",
+      "source_sha256": "604db9da2b41c325f6fc7cb62ac8d1e04e2a948bbe2ef0f87b30a648aa94b3cd",
+      "archive_member": "word/media/image1.png",
+      "archive_member_sha256": "5228eca1effe9548ffd13b5a9ace884d22df1addd248f88e386bd1d72b08a363",
+      "crop_rects_pixels": [
+        [
+          50,
+          46,
+          407,
+          522
+        ],
+        [
+          22,
+          622,
+          436,
+          1147
+        ],
+        [
+          453,
+          38,
+          1284,
+          1124
+        ]
+      ],
+      "output": "report/Images/paper_figures/catvton_observation.pdf",
+      "changes": "Cropped screenshot regions and arranged as three panels; image contents unchanged",
+      "observation": "Additional long trouser legs and altered garment print",
+      "output_sha256": "d1acdd6f2c115f5b530ae70a2dc99f82c6852211b05baed50b239171bb1824e1"
+    }
+  },
+  "catvton_runtime_observation": {
+    "source": "User feedback in conversation",
+    "device": "RTX 4060 Laptop",
+    "denoising_steps": 25,
+    "approximate_seconds": 27,
+    "scope": "Preliminary group observation; no matched-hardware comparison with published SANA benchmark"
   }
 }

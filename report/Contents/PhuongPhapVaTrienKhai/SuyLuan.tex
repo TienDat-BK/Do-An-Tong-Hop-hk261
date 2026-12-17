@@ -1,13 +1,13 @@
-﻿\subsection{Quy trình suy luận}
+\subsection{Quy trình suy luận}
 \label{subsec:inference}
 
-Checkpoint cung cấp cấu hình model và kích thước từng luồng. Person image và garment reference được mã hóa thành $z_p,z_g$; noisy latent được khởi tạo bằng Gaussian noise theo output grid. Các latent điều kiện được giữ cố định ở đầu vào qua những lần gọi denoiser, trong khi scheduler cập nhật noisy latent theo chiều $\sigma$ giảm.
+Checkpoint cung cấp cấu hình model và kích thước từng luồng. Person image và garment reference được mã hóa thành $z_p,z_g$. Noisy latent được khởi tạo bằng Gaussian noise theo output grid. Các latent điều kiện được giữ cố định ở đầu vào qua những lần gọi denoiser, trong khi scheduler cập nhật noisy latent theo chiều $\sigma$ giảm.
 
-Hiện thực sử dụng \nolinkurl{DPMSolverMultistepScheduler} của Diffusers với chế độ \nolinkurl{flow_prediction} và flow sigmas~\cite{diffusers0352}. Sau sampling, ảnh được giải mã thành $\widehat I=\mathcal D(z_{\sigma_0}/s)$ và chuyển về RGB. Pipeline không cần human parsing hay edit mask khi suy luận và sinh toàn bộ khung hình, không ghép lại vùng ngoài mask từ ảnh nguồn.
+Pipeline sử dụng \nolinkurl{DPMSolverMultistepScheduler} của Diffusers với chế độ \nolinkurl{flow_prediction} và flow sigmas~\cite{diffusers0352}. Sau sampling, ảnh được giải mã thành $\widehat I=\mathcal D(z_{\sigma_0}/s)$ và chuyển về RGB. Pipeline không cần human parsing hay edit mask khi suy luận và sinh toàn bộ khung hình, không ghép lại vùng ngoài mask từ ảnh nguồn.
 
 \begin{figure}[htbp]
 \centering
 \input{Images/diagrams/inference}
-\caption[Luồng suy luận mask-free]{Hai latent điều kiện được tái sử dụng; scheduler chỉ cập nhật noisy latent trước bước decode. Sơ đồ theo mã nguồn của đồ án.}
+\caption[Luồng suy luận mask-free]{Hai latent điều kiện được tái sử dụng. Scheduler chỉ cập nhật noisy latent trước bước decode. Sơ đồ minh họa pipeline do nhóm xây dựng.}
 \label{fig:inference}
 \end{figure}

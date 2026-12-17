@@ -1,4 +1,4 @@
-﻿\subsection{Hàm mục tiêu huấn luyện}
+\subsection{Hàm mục tiêu huấn luyện}
 
 \subsubsection{Flow matching loss}
 \label{subsec:flowloss}
@@ -20,7 +20,7 @@ MSE được lấy trung bình trên batch và toàn bộ velocity tensor.
 \subsubsection{Attention localization loss}
 \label{subsec:attentionloss}
 
-Để hạn chế garment feature ảnh hưởng ngoài vùng thay đồ, đồ án tính tỷ lệ attention của noisy query $i$ dành cho nhóm garment key:
+Để hạn chế garment feature ảnh hưởng ngoài vùng thay đồ, nhóm chúng em tính tỷ lệ attention của noisy query $i$ dành cho nhóm garment key:
 \begin{equation}
 a_i^{(l,h)}
 =\frac{\phi(q_i)^\top\sum_{j\in\mathcal G}\phi(k_j)}
@@ -37,7 +37,7 @@ Gọi $\mathcal B_+$ là tập mẫu có mask hợp lệ, auxiliary loss đượ
 {|\mathcal B_+|LH_aN_n}.
 \label{eq:attnloss}
 \end{equation}
-Mask rỗng trong cache được bỏ qua; nếu toàn bộ mask không hợp lệ thì auxiliary loss bằng zero. Loss lấy trung bình trên toàn query, không chuẩn hóa riêng theo diện tích ngoài vùng edit.
+Mask rỗng trong cache được bỏ qua. Nếu toàn bộ mask không hợp lệ thì auxiliary loss bằng zero. Loss lấy trung bình trên toàn query, không chuẩn hóa riêng theo diện tích ngoài vùng edit.
 
 \begin{figure}[htbp]
 \centering
@@ -51,4 +51,4 @@ Mục tiêu tổng là
 \mathcal L=\mathcal L_{\mathrm{flow}}+\lambda_{\mathrm{attn}}\mathcal L_{\mathrm{attn}}.
 \label{eq:totalloss}
 \end{equation}
-Khi tắt auxiliary loss, mô hình chỉ tối ưu flow MSE. Localization loss hướng sự tương tác về vùng thay đồ nhưng không ràng buộc trực tiếp pixel ngoài vùng edit; preservation vẫn cần được đánh giá trên ảnh sinh.
+Khi tắt auxiliary loss, mô hình chỉ tối ưu flow MSE. Localization loss hướng sự tương tác về vùng thay đồ nhưng không ràng buộc trực tiếp pixel ngoài vùng edit. Preservation vẫn cần được đánh giá trên ảnh sinh.

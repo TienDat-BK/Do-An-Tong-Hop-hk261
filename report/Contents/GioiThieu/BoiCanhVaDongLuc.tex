@@ -1,12 +1,7 @@
-﻿\subsection{Bối cảnh và động lực nghiên cứu}
+\subsection{Bối cảnh và động lực nghiên cứu}
 
-Ảnh sản phẩm thời trang cung cấp thông tin về kiểu dáng và chất liệu nhưng chưa thể hiện trang phục trên một người cụ thể. Image-based virtual try-on giải quyết nhu cầu này bằng cách tổng hợp ảnh người mặc trang phục tham chiếu từ các ảnh RGB. Khó khăn chính là căn chỉnh trang phục theo cơ thể, giữ texture và bảo toàn khuôn mặt, tư thế cùng bối cảnh~\cite{fu2026survey}.
+Trong mua sắm thời trang trực tuyến, người dùng thường lựa chọn sản phẩm qua ảnh nhưng khó hình dung trang phục sẽ trông như thế nào khi mặc trên chính mình. Image-based virtual try-on hỗ trợ quá trình này bằng cách nhận ảnh người và ảnh trang phục tham chiếu, sau đó tổng hợp ảnh người mặc trang phục đó. Kết quả cần tái hiện đúng kiểu dáng, màu sắc và texture của sản phẩm, đồng thời bảo toàn danh tính, tư thế và các chi tiết ngoài vùng thay đồ~\cite{fu2026survey}.
 
-Diffusion model cho phép khai thác prior từ pretraining, song các nhánh mã hóa điều kiện bổ sung có thể làm tăng chi phí huấn luyện và suy luận. Đồ án lựa chọn SANA~\cite{xie2024sana}, một backbone kết hợp DC-AE, linear attention và Mix-FFN, để nghiên cứu cách cung cấp điều kiện từ ảnh người và ảnh trang phục. Hướng tiếp cận tập trung vào mask-free inference, trong đó mô hình tự xác định vùng cần thay đổi từ hai ảnh đầu vào.
+Nhóm chúng em hướng tới một phương pháp inference nhanh và tiết kiệm tài nguyên, phù hợp với khả năng triển khai của các cửa hàng nhỏ và vừa. Với nhóm người dùng này, thời gian chờ cho mỗi lượt thử và chi phí GPU ảnh hưởng trực tiếp đến tính khả thi của dịch vụ. Chúng em chọn CatVTON làm baseline nhờ kiến trúc đơn giản và khả năng khai thác pretrained diffusion model. Tuy nhiên, qua các thử nghiệm ban đầu, chúng em vẫn ghi nhận độ trễ đáng kể và một số trường hợp thay đổi chi tiết ngoài vùng thay áo. Các quan sát này được trình bày ở Phần~\ref{subsec:catvton}.
 
-\begin{figure}[htbp]
-\centering
-\input{Images/diagrams/task_overview}
-\caption[Bài toán image-based virtual try-on]{Ảnh người cung cấp danh tính và bố cục; ảnh tham chiếu cung cấp đặc trưng trang phục. Sơ đồ do nhóm xây dựng.}
-\label{fig:task}
-\end{figure}
+Từ yêu cầu đó, chúng em lựa chọn SANA~\cite{xie2024sana}, một backbone có kết quả text-to-image khả quan về chất lượng và tốc độ, để nghiên cứu khả năng thích nghi cho virtual try-on. DC-AE giảm số token cần xử lý, còn linear attention giảm chi phí tương tác giữa các token. Đây là cơ sở cho lựa chọn kiến trúc. Hiệu quả sau khi bổ sung điều kiện ảnh vẫn cần được kiểm chứng trên pipeline virtual try-on được xây dựng. Hướng triển khai tập trung vào mask-free inference để người dùng chỉ cần cung cấp ảnh người và ảnh trang phục.

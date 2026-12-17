@@ -1,5 +1,7 @@
-﻿\subsection{Mục tiêu và phạm vi đề tài}
+\subsection{Mục tiêu và phạm vi đề tài}
 
-Đồ án xây dựng pipeline thích nghi SANA 1.0 0.6B cho image-based virtual try-on. Các nội dung chính gồm tổ chức ba luồng latent trong một denoiser, fine-tune bằng LoRA, bổ sung attention localization loss và thực hiện mask-free sampling. Pretrained SANA và DC-AE được kế thừa; phần hiện thực tập trung vào cách kết hợp điều kiện ảnh và quy trình xử lý dữ liệu.
+Nhóm chúng em xây dựng pipeline thích nghi SANA 1.0 0.6B cho image-based virtual try-on, hướng đến giảm thời gian inference và chi phí tính toán trong khi duy trì chi tiết trang phục cùng nội dung ngoài vùng chỉnh sửa. Các nội dung chính gồm tổ chức ba luồng latent trong một denoiser, bổ sung learnable stream embedding để phân biệt vai trò token, fine-tune bằng LoRA và sử dụng attention localization loss. Pretrained SANA và DC-AE được kế thừa.
 
-Phạm vi nghiên cứu là ảnh tĩnh RGB, chủ yếu với dữ liệu upper-body chuẩn bị từ manifest CURVTON của dự án. Pipeline gồm preprocessing, cache latent và mask, huấn luyện, quản lý checkpoint và suy luận bằng Python, PyTorch cùng Diffusers. 
+Nghiên cứu chỉ tập trung vào mask-free virtual try-on trên ảnh tĩnh RGB, chủ yếu với dữ liệu upper-body chuẩn bị từ manifest CURVTON của dự án. Khi inference, pipeline chỉ nhận ảnh người và garment reference, không yêu cầu người dùng cung cấp edit mask. Mask được tạo offline để phục vụ supervision trong huấn luyện, không phải điều kiện suy luận.
+
+Phần hiện thực bao gồm preprocessing, cache latent phục vụ huấn luyện, quản lý checkpoint và mask-free sampling. Ý tưởng tái sử dụng kết quả tính toán giữa các lượt thử trong hệ thống phục vụ cửa hàng chưa được triển khai. Cache latent hiện có chỉ nhằm tránh mã hóa lại dữ liệu trong vòng lặp train.

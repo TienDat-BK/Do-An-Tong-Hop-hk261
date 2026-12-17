@@ -1,11 +1,11 @@
-﻿\subsection{Latent representation và flow matching}
+\subsection{Latent representation và flow matching}
 
 Autoencoder gồm encoder $\mathcal E$ ánh xạ ảnh $I$ sang latent $z$ và decoder $\mathcal D$ tái dựng ảnh từ latent. Latent diffusion model thực hiện quá trình sinh trong không gian này để giảm chi phí so với xử lý trực tiếp trên pixel~\cite{rombach2022ldm}. Chất lượng reconstruction vẫn cần được kiểm tra vì thông tin đã mất ở autoencoder, chẳng hạn chữ hoặc hoa văn nhỏ, không được bảo toàn đầy đủ trong biểu diễn đầu vào.
 
-Flow matching học một vector field trên probability path xác định trước~\cite{lipman2023flow}. Trong đồ án, đường nội suy giữa target latent $z_y$ và Gaussian noise $\epsilon$ được viết
+Flow matching học một vector field trên probability path xác định trước~\cite{lipman2023flow}. Trong pipeline huấn luyện, đường nội suy giữa target latent $z_y$ và Gaussian noise $\epsilon$ được viết
 \begin{equation}
 z_\sigma=(1-\sigma)z_y+\sigma\epsilon,\qquad
 v^\star=\epsilon-z_y,\qquad \sigma\in[0,1].
 \label{eq:linearpath}
 \end{equation}
-Denoiser hồi quy $v^\star$ từ $z_\sigma$ và các điều kiện ảnh. Quy ước $\sigma=0$ tương ứng dữ liệu, $\sigma=1$ tương ứng noise; sampling cập nhật trạng thái theo chiều $\sigma$ giảm.
+Denoiser hồi quy $v^\star$ từ $z_\sigma$ và các điều kiện ảnh. Quy ước $\sigma=0$ tương ứng dữ liệu, $\sigma=1$ tương ứng noise. Sampling cập nhật trạng thái theo chiều $\sigma$ giảm.

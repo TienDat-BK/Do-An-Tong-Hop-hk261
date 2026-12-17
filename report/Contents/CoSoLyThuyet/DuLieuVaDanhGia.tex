@@ -1,5 +1,5 @@
-﻿\subsection{Nguyên tắc đánh giá virtual try-on}
+\subsection{Nguyên tắc đánh giá virtual try-on}
 
-Paired evaluation so sánh ảnh sinh với target có trang phục tương ứng; unpaired evaluation ghép người với trang phục khác và thường không có ground truth chính xác cho từng cặp~\cite{fu2026survey}. SSIM đo tương đồng cấu trúc, LPIPS so sánh trong feature space, còn FID đánh giá khác biệt phân phối giữa hai tập ảnh.
+Paired evaluation so sánh ảnh sinh với target có trang phục tương ứng. Unpaired evaluation ghép người với trang phục khác và thường không có ground truth chính xác cho từng cặp~\cite{fu2026survey}. SSIM đo tương đồng cấu trúc, LPIPS so sánh trong feature space, còn FID đánh giá khác biệt phân phối giữa hai tập ảnh.
 
-Các chỉ số cần được đặt cạnh quan sát về garment fidelity và preservation. Đặc biệt, nếu person source trùng target, reconstruction tốt chưa chứng minh khả năng thay áo. Một kiểm tra cần thiết là giữ nguyên người và thay garment reference để xác định mô hình có sử dụng đúng thông tin điều kiện hay không.
+Các chỉ số này cần được xem xét cùng với quan sát về garment fidelity và preservation. Đặc biệt, nếu person source trùng target, reconstruction tốt chưa chứng minh khả năng thay áo. Một kiểm tra cần thiết là giữ nguyên người và thay garment reference để xác định mô hình có sử dụng đúng thông tin điều kiện hay không.

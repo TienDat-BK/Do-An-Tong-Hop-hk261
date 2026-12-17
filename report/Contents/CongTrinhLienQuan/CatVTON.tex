@@ -1,21 +1,40 @@
-﻿\subsection{Diffusion-based virtual try-on và CatVTON}
+\subsection{Diffusion-based virtual try-on và CatVTON}
+\label{subsec:catvton}
 
-Các phương pháp diffusion-based có thể học correspondence giữa người và trang phục trong feature space thông qua attention, thay cho một bước warping tường minh. CatVTON~\cite{chong2025catvton} đơn giản hóa cơ chế điều kiện hóa bằng spatial concatenation của ảnh người và trang phục, sử dụng VAE cùng denoising UNet. Text encoder và cross-attention dành cho văn bản được loại bỏ; self-attention đảm nhiệm tương tác giữa các ảnh.
+Các phương pháp diffusion-based có thể học correspondence giữa người và trang phục trong feature space thông qua attention, thay cho bước warping tường minh. CatVTON~\cite{chong2025catvton} sử dụng VAE và denoising UNet của Stable Diffusion v1.5, đồng thời loại bỏ text encoder, cross-attention dành cho văn bản và nhánh ReferenceNet bổ sung. Các tác giả sử dụng checkpoint inpainting cho biến thể mask-based và InstructPix2Pix cho biến thể mask-free. Kiến trúc rút gọn được báo cáo có tổng cộng 899,06 triệu tham số.
 
-Bản CatVTON được tham khảo trong đồ án trình bày cả mask-based và mask-free. Biến thể mask-based nhận thêm edit mask; biến thể mask-free học từ dữ liệu tổng hợp do mô hình mask-based tạo ra. Do đó, khi dùng CatVTON làm baseline cần xác định rõ biến thể và checkpoint. Ý tưởng được kế thừa ở đây là khai thác self-attention của pretrained backbone để kết hợp điều kiện ảnh.
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.98\linewidth]{Images/paper_figures/catvton_overview.pdf}
+\caption[Kiến trúc tổng quan CatVTON]{Kiến trúc tổng quan CatVTON, trích Hình 3 của~\cite{chong2025catvton}. Hai biến thể dùng chung nguyên tắc spatial concatenation. Chỉ self-attention được fine-tune, còn VAE, ResNet và FFN được giữ frozen.}
+\label{fig:catvton-overview}
+\end{figure}
+
+Về tổ chức input, CatVTON ghép ảnh người và garment reference theo chiều không gian để tạo biểu diễn latent chung. Theo mô tả inference trong bài báo, phép ghép diễn ra theo chiều rộng. Latent điều kiện tiếp tục được nối với noisy latent theo chiều channel trước khi đi qua UNet. Self-attention cho phép đặc trưng người và trang phục tương tác trong cùng một feature map. Sau denoising, phần latent tương ứng với người được tách ra và giải mã bằng VAE. Biến thể mask-based nhận thêm mask, còn biến thể mask-free sử dụng trực tiếp ảnh người nguồn.
+
+Chiến lược fine-tune của CatVTON chỉ cập nhật trực tiếp trọng số self-attention, tương ứng 49,57 triệu tham số. VAE và các thành phần còn lại của UNet được giữ frozen. Cách fine-tune này tận dụng prior từ pretraining và tập trung việc thích nghi vào tương tác giữa người với trang phục. Với biến thể mask-free, các tác giả dùng mô hình mask-based để tạo ảnh người tổng hợp, sau đó tổ chức các bộ ba gồm ảnh tổng hợp, ảnh người gốc và garment reference để huấn luyện~\cite{chong2025catvton}. Nhóm chúng em kế thừa ý tưởng điều kiện hóa bằng ảnh và tập trung fine-tune ở self-attention, nhưng sử dụng LoRA trên backbone SANA.
+
+Trong thử nghiệm ban đầu trên RTX 4060 Laptop, nhóm chúng em ghi nhận thời gian khoảng 27 giây cho một lượt inference CatVTON với 25 denoising step. Bên cạnh độ trễ, một số ảnh cho thấy chi tiết ngoài vùng thay áo bị biến đổi và chữ trên trang phục chưa được bảo toàn đầy đủ. Hình~\ref{fig:catvton-observation} minh họa trường hợp xuất hiện thêm ống quần dài dù yêu cầu chỉ thay áo. Đây là quan sát trên các mẫu chúng em đã thử, chưa phải kết quả đánh giá trên toàn bộ dataset. Số đo thời gian cũng không được so sánh trực tiếp với benchmark SANA trên phần cứng khác.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.94\linewidth]{Images/paper_figures/catvton_observation.pdf}
+\caption[Quan sát CatVTON trên ảnh thử của nhóm]{Ảnh người nguồn, garment reference và kết quả CatVTON trong thử nghiệm của nhóm. Ngoài thay đổi trên áo, kết quả xuất hiện thêm ống quần dài và biến dạng chữ trên hình in. Ảnh trích từ tài liệu thử nghiệm của nhóm.}
+\label{fig:catvton-observation}
+\end{figure}
 
 \begin{table}[htbp]
 \centering\small
-\caption{Đặc điểm kiến trúc của CatVTON và phương án SANA trong đồ án.}
+\caption{So sánh kiến trúc CatVTON với phương án SANA VTON đề xuất.}
 \label{tab:cat-sana}
 \begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{0.23\linewidth}YY}
 \toprule
-Thành phần & CatVTON~\cite{chong2025catvton} & SANA trong đồ án\\\midrule
+Thành phần & CatVTON~\cite{chong2025catvton} & SANA VTON đề xuất\\\midrule
 Backbone & Denoising UNet & Linear DiT\\
 Autoencoder & VAE & DC-AE F32C32\\
 Điều kiện ảnh & Spatial concatenation & Ba luồng token trên các lưới riêng\\
 Tương tác ảnh & Self-attention & Joint linear self-attention\\
-Fine-tune cơ bản & Self-attention weights & LoRA trên self-attention\\
+Fine-tune cơ bản & Self-attention weights & LoRA trên self-attention và stream embedding\\
 Mask khi suy luận & Phụ thuộc biến thể & Không yêu cầu\\
 \bottomrule
 \end{tabularx}

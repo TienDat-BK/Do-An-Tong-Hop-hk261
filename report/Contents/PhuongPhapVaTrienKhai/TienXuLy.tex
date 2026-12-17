@@ -1,11 +1,11 @@
-﻿\subsection{Chuẩn bị dữ liệu và cache latent}
+\subsection{Chuẩn bị dữ liệu và cache latent}
 \label{subsec:preprocessing}
 
 \subsubsection{Dữ liệu và chuẩn hóa ảnh}
 
-CSV manifest chứa ba cột \texttt{person}, \texttt{garment}, \texttt{target}; đường dẫn tương đối được tính từ thư mục chứa CSV. Với dữ liệu CURVTON chuẩn bị cho ảnh dọc, person và target được center crop có resize về $512\times1024$, garment được resize về $512\times512$ theo thứ tự width $\times$ height.
+CSV manifest chứa ba cột \texttt{person}, \texttt{garment}, \texttt{target}. Đường dẫn tương đối được tính từ thư mục chứa CSV. Với dữ liệu CURVTON chuẩn bị cho ảnh dọc, person và target được center crop rồi resize về $512\times1024$, garment được resize về $512\times512$ theo thứ tự width $\times$ height.
 
-Loader đọc ảnh RGB, điều chỉnh EXIF orientation, resize giữ tỷ lệ và pad khi kích thước chưa khớp cấu hình. Pixel được đưa về $[-1,1]$ trước DC-AE. Kích thước mỗi luồng phải chia hết cho 32; noisy stream quyết định kích thước target và ảnh đầu ra.
+Loader đọc ảnh RGB, điều chỉnh EXIF orientation, resize giữ tỷ lệ và pad khi kích thước chưa khớp cấu hình. Pixel được đưa về $[-1,1]$ trước DC-AE. Kích thước mỗi luồng phải chia hết cho 32. Noisy stream quyết định kích thước target và ảnh đầu ra.
 
 \reportimage{preprocess_example.png}{32mm}
 {Ảnh gốc, vùng center crop và ảnh sau preprocessing.}
@@ -18,7 +18,7 @@ Cache builder dùng SCHP-LIP ở định dạng ONNX từ IDM-VTON~\cite{li2020s
 \overline M=\operatorname{AvgPool}_{H_z,W_z}(M_p\lor M_y).
 \label{eq:softmask}
 \end{equation}
-Soft mask $\overline M_i\in[0,1]$ được dùng làm trọng số supervision. Sai số human parsing có thể ảnh hưởng biên vùng edit, do đó cần đối chiếu mask với ảnh trước khi train.
+Soft mask $\overline M_i\in[0,1]$ được dùng làm trọng số supervision. Sai số human parsing có thể ảnh hưởng đến biên vùng thay đồ, do đó cần đối chiếu mask với ảnh trước khi train.
 
 \reportimage{parsing_example.png}{32mm}
 {Parsing mask, union overlay và soft mask.}

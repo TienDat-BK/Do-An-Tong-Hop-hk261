@@ -1,0 +1,13 @@
+\subsection{SANA và hiệu quả tính toán}
+\label{subsec:sana-related}
+
+SANA~\cite{xie2024sana} là framework text-to-image hướng đến sinh ảnh độ phân giải cao với chi phí tính toán thấp. Trong pipeline gốc, prompt được mã hóa bằng decoder-only language model thuộc họ Gemma. Noisy latent được cập nhật qua các Linear DiT block dưới điều kiện văn bản, rồi giải mã thành ảnh bằng DC-AE. DC-AE giảm mỗi chiều không gian 32 lần, giúp giảm số token so với autoencoder có hệ số nén 8. Trong denoiser, linear self-attention hạn chế chi phí khi chuỗi token dài, còn Mix-FFN bổ sung tương tác cục bộ trên lưới 2D. Bài báo cũng đề xuất Flow-DPM-Solver để giảm số sampling step.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.76\linewidth]{Images/paper_figures/sana_benchmark.pdf}
+\caption[Benchmark text-to-image của SANA]{So sánh GenEval, throughput và số tham số ở độ phân giải $1024\times1024$ trên A100, trích Hình 4 của~\cite{xie2024sana}. Số liệu thuộc benchmark text-to-image do các tác giả công bố.}
+\label{fig:sana-benchmark}
+\end{figure}
+
+Theo kết quả công bố, SANA-0.6B có khoảng 590 triệu tham số denoiser và đạt GenEval 0,64. Hình 1 của cùng tài liệu báo cáo latency khoảng 0,9 giây cho ảnh $1024\times1024$ trên A100 với batch size 1, trong khi FLUX-dev cần khoảng 23 giây~\cite{xie2024sana}. Các kết quả này cho thấy tiềm năng của thiết kế latent gọn và linear attention đối với bài toán cần kiểm soát chi phí inference. Nhóm chúng em lựa chọn SANA làm backbone từ cơ sở đó, sau đó thay điều kiện văn bản bằng điều kiện ảnh người và trang phục. Việc bổ sung ba luồng token làm thay đổi khối lượng tính toán, nên tốc độ của pipeline virtual try-on cần được đo riêng.

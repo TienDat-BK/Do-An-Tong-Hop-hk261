@@ -1,11 +1,13 @@
-﻿\subsubsection{Ba luồng token và stream embedding}
+\subsubsection{Ba luồng token và stream embedding}
 
-Các latent $(z_\sigma,z_p,z_g)$ đi qua cùng patch embedding $P$. Với stream embedding $e_s$ theo vai trò, chuỗi đầu vào có dạng
+Ba latent $(z_\sigma,z_p,z_g)$ đi qua cùng patch embedding $P$. Để phân biệt nguồn gốc token, mô hình dùng ba learnable vector $e_n,e_p,e_g\in\mathbb R^d$, lần lượt cho noisy, person và garment. Mỗi vector được cộng vào toàn bộ token của luồng tương ứng, sau patch embedding và trước Transformer block đầu tiên:
 \begin{equation}
 X=[X_n;X_p;X_g],\qquad X_s=P(z_s)+\mathbf 1_{N_s}e_s^\top.
 \label{eq:concat}
 \end{equation}
-Concatenation thực hiện trên chiều token, theo thứ tự noisy, person, garment. Các luồng có thể khác kích thước không gian nhưng phải cùng batch size và số latent channel. Stream embedding có thể được giữ cố định, được học hoặc tắt theo cấu hình.
+Với $s\in\{n,p,g\}$, phép broadcast $\mathbf 1_{N_s}e_s^\top$ gắn cùng một tín hiệu vai trò cho $N_s$ token, không mã hóa tọa độ không gian. Các chuỗi được nối theo thứ tự noisy, person, garment. Các luồng có thể khác kích thước lưới nhưng phải cùng batch size và số latent channel.
+
+Mã nguồn lưu ba vector trong ma trận $E\in\mathbb R^{3\times d}$. Với $d=1152$, thành phần này bổ sung 3456 tham số. Các cấu hình CURVTON 1.000 mẫu hiện tại cho phép học stream embedding cùng LoRA và lưu các vector trong checkpoint để dùng khi inference. Mã nguồn cũng hỗ trợ giữ cố định hoặc tắt embedding để đối chiếu bằng ablation.
 
 \subsubsection{Joint linear self-attention và đầu ra}
 
@@ -16,7 +18,7 @@ Wrapper giữ 28 block thuộc đường xử lý ảnh của SANA và loại b�
 \begin{figure}[htbp]
 \centering
 \input{Images/diagrams/joint_streams}
-\caption[Kiến trúc ba luồng latent]{Các luồng tương tác qua self-attention chung; chỉ noisy stream được dự đoán velocity. Sơ đồ do nhóm xây dựng.}
+\caption[Kiến trúc ba luồng latent]{Mỗi luồng nhận một learnable role vector sau patch embedding. Các luồng tương tác qua self-attention chung và chỉ noisy stream được dự đoán velocity. Sơ đồ do nhóm xây dựng.}
 \label{fig:joint}
 \end{figure}
 
@@ -24,7 +26,7 @@ Wrapper giữ 28 block thuộc đường xử lý ảnh của SANA và loại b�
 
 Sau self-attention, chuỗi được tách theo số token của từng luồng rồi reshape về lưới gốc. Cùng một Mix-FFN xử lý các lưới riêng, tránh convolution đi xuyên qua biên giữa hai ảnh. Các luồng cùng kích thước được gom theo batch dimension.
 
-Với cấu hình ảnh dọc, noisy và person có lưới $32\times16$, được xử lý chung thành batch $2B$; garment có lưới $16\times16$ và tạo nhóm riêng. Kết quả được flatten rồi nối lại theo thứ tự ban đầu.
+Với cấu hình ảnh dọc, noisy và person có lưới $32\times16$, được xử lý chung thành batch $2B$. Garment có lưới $16\times16$ và tạo nhóm riêng. Kết quả được flatten rồi nối lại theo thứ tự ban đầu.
 
 \begin{figure}[htbp]
 \centering

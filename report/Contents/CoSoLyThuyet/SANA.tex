@@ -1,9 +1,9 @@
-﻿\subsection{Kiến trúc SANA}
+\subsection{Kiến trúc SANA}
 \label{subsec:sana}
 
-SANA là text-to-image backbone được thiết kế để sinh ảnh độ phân giải cao với chi phí tính toán được kiểm soát~\cite{xie2024sana}. Các thành phần liên quan trực tiếp đến đồ án gồm DC-AE, linear self-attention và Mix-FFN.
+SANA là text-to-image backbone được thiết kế để sinh ảnh độ phân giải cao với chi phí tính toán được kiểm soát~\cite{xie2024sana}. Ba thành phần được kế thừa trong pipeline virtual try-on gồm DC-AE, linear self-attention và Mix-FFN.
 
-DC-AE giảm kích thước không gian của ảnh trước khi denoiser xử lý~\cite{chen2025dcae}. Biến thể F32C32 dùng trong đồ án giảm mỗi chiều 32 lần và tạo latent có 32 channel. Với patch size 1, ảnh $512\times1024$ theo thứ tự width $\times$ height tạo $16\times32=512$ token. DC-AE được giữ frozen trong fine-tune.
+DC-AE giảm kích thước không gian của ảnh trước khi denoiser xử lý~\cite{chen2025dcae}. Biến thể F32C32 mà nhóm chúng em sử dụng giảm mỗi chiều 32 lần và tạo latent có 32 channel. Với patch size 1, ảnh $512\times1024$ theo thứ tự width $\times$ height tạo $16\times32=512$ token. DC-AE được giữ frozen trong fine-tune.
 
 Linear attention tổ chức lại phép tính để tránh dựng ma trận quan hệ $N\times N$ giữa mọi token. Xét một head, với $\phi(x)=\operatorname{ReLU}(x)$, đầu ra tại query $i$ có dạng
 \begin{equation}

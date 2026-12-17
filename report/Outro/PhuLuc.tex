@@ -1,7 +1,7 @@
 \section{Hướng dẫn thực thi}
 \label{app:run}
 
-Chạy các lệnh từ thư mục gốc repository sau khi cài PyTorch phù hợp với CUDA, các dependency trong \nolinkurl{sana_vton/requirements.txt} và ONNX Runtime nếu cần tạo parsing mask. CSV dùng ba cột \texttt{person}, \texttt{garment}, \texttt{target}; đường dẫn tương đối được tính từ thư mục chứa CSV.
+Chạy các lệnh từ thư mục gốc repository sau khi cài PyTorch phù hợp với CUDA, các dependency trong \nolinkurl{sana_vton/requirements.txt} và ONNX Runtime nếu cần tạo parsing mask. CSV dùng ba cột \texttt{person}, \texttt{garment}, \texttt{target}. Đường dẫn tương đối được tính từ thư mục chứa CSV.
 
 Các entry point theo thứ tự xử lý là \nolinkurl{sana_vton.preprocess_curvton}, \nolinkurl{sana_vton.precompute_cache}, \nolinkurl{sana_vton.train} và \nolinkurl{sana_vton.inference}. Ví dụ train từ cache có validation và sinh ảnh trên Colab/Linux:
 \begin{lstlisting}
@@ -18,6 +18,6 @@ python -m sana_vton.inference \
   --output sana_vton/outputs/tryon.png --steps 20 --seed 42
 \end{lstlisting}
 
-Đường dẫn cần được thay bằng dữ liệu thực. Validation cache phải có mask và được chuẩn bị từ dữ liệu tách khỏi train; trainer không tự chia tập. Khi không dùng validation, bỏ các tham số validation. Launcher Colab cũng hỗ trợ các trường \nolinkurl{data.validation_cache}, \nolinkurl{train.validate}, \nolinkurl{train.validate_every} và \nolinkurl{train.validation_inference_steps}.
+Đường dẫn cần được thay bằng dữ liệu thực. Validation cache phải có mask và được chuẩn bị từ dữ liệu tách khỏi train. Trainer không tự chia tập. Khi không dùng validation, bỏ các tham số validation. Launcher Colab cũng hỗ trợ các trường \nolinkurl{data.validation_cache}, \nolinkurl{train.validate}, \nolinkurl{train.validate_every} và \nolinkurl{train.validation_inference_steps}.
 
 Ví dụ trên dùng config rank 8. Để chọn rank/alpha 16, thay \texttt{--config} bằng \nolinkurl{sana_vton/configs/sana_600m_512x1024_vton_curvton1000_alpha_rank16.yaml}. Dùng \texttt{--init-from} để tiếp tục fine-tune và \texttt{--help} để xem các tùy chọn khác.

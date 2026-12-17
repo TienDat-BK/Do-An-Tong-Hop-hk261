@@ -1,17 +1,17 @@
-﻿\subsection{Tổng quan phương pháp}
+\subsection{Tổng quan phương pháp}
 
-Pipeline gồm preprocessing, fine-tune và inference. Ảnh người, garment reference và target được mã hóa bằng DC-AE thành $z_p,z_g,z_y$. Chỉ target latent được trộn noise để tạo $z_\sigma$; hai latent điều kiện giữ sạch ở đầu vào denoiser. Mô hình dự đoán velocity
+Pipeline gồm preprocessing, fine-tune và inference. Ảnh người, garment reference và target được mã hóa bằng DC-AE thành $z_p,z_g,z_y$. Chỉ target latent được trộn noise để tạo $z_\sigma$. Hai latent điều kiện giữ sạch ở đầu vào denoiser. Mô hình dự đoán velocity
 \begin{equation}
 \widehat v=v_\theta(z_\sigma,t,z_p,z_g),
 \label{eq:vtonmodel}
 \end{equation}
 có cùng shape với $z_\sigma$.
 
-Backbone SANA 1.0 0.6B được giữ đường xử lý ảnh và timestep, đồng thời thay điều kiện văn bản bằng hai luồng ảnh. Các luồng dùng chung self-attention nhưng giữ lưới riêng trong Mix-FFN. Mask chỉ tham gia auxiliary loss khi train; inference nhận ảnh người và ảnh trang phục.
+Nhóm chúng em giữ lại các thành phần xử lý ảnh và timestep của SANA 1.0 0.6B, đồng thời thay điều kiện văn bản bằng hai luồng ảnh. Các luồng dùng chung self-attention nhưng giữ lưới riêng trong Mix-FFN. Mask chỉ tham gia auxiliary loss khi train. Inference nhận ảnh người và ảnh trang phục.
 
 \begin{figure}[htbp]
 \centering
 \input{Images/diagrams/training_pipeline}
-\caption[Luồng huấn luyện SANA VTON]{DC-AE tạo latent sạch; denoiser dự đoán velocity của noisy stream. Mask cung cấp supervision cho attention loss. Sơ đồ theo mã nguồn của đồ án.}
+\caption[Luồng huấn luyện SANA VTON]{DC-AE tạo latent sạch. Denoiser dự đoán velocity của noisy stream. Mask cung cấp supervision cho attention loss. Sơ đồ minh họa pipeline do nhóm xây dựng.}
 \label{fig:trainpipeline}
 \end{figure}

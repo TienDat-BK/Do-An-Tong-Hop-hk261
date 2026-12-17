@@ -1,4 +1,4 @@
-﻿% Template adapted from template (2).tex; compile with XeLaTeX or Tectonic.
+% Template adapted from template (2).tex. Compile with XeLaTeX or Tectonic.
 % Content remains in Intro/, Contents/, Outro/ and Images/.
 \documentclass[a4paper]{article}
 
@@ -25,6 +25,7 @@
 % 2. PACKAGES AND TEMPLATE FORMATTING
 \usepackage{a4wide,epsfig,latexsym,multicol,array,hhline,fancyhdr}
 \usepackage{float}
+\usepackage{placeins}
 \usepackage{iftex}
 \ifPDFTeX
     \usepackage{vntex}
@@ -75,7 +76,7 @@
 \hypersetup{urlcolor=blue,linkcolor=black,citecolor=black,colorlinks=true,
     pdftitle={Thích nghi SANA cho bài toán image-based virtual try-on},
     pdfsubject={Báo cáo đồ án tổng hợp},
-    pdfauthor={\StudentOneName; \StudentTwoName}}
+    pdfauthor={\StudentOneName, \StudentTwoName}}
 \usetikzlibrary{arrows,snakes,backgrounds,arrows.meta,positioning,calc,fit}
 \definecolor{mathblue}{RGB}{0,114,188}
 
@@ -124,6 +125,12 @@
 \newcommand*{\subsubsubsectionmark}[1]{}
 \providecommand*{\toclevel@subsubsubsection}{4}
 \makeatother
+
+% Keep figures and tables inside the section that introduces them.
+% Float barriers also apply when headings are loaded through separate files.
+\AddToHook{cmd/section/before}{\FloatBarrier}
+\AddToHook{cmd/subsection/before}{\FloatBarrier}
+\AddToHook{cmd/subsubsection/before}{\FloatBarrier}
 
 % Compatibility with the existing report equations, tables and TikZ figures.
 \numberwithin{equation}{section}
@@ -253,7 +260,6 @@
 % 6. REPORT CONTENT: RETAIN THE EXISTING FILE ORGANIZATION
 \pagenumbering{arabic}
 \input{Contents/GioiThieu/GioiThieu}
-\newpage
 \input{Contents/CongTrinhLienQuan/CongTrinhLienQuan}
 \clearpage
 \input{Contents/CoSoLyThuyet/CoSoLyThuyet}

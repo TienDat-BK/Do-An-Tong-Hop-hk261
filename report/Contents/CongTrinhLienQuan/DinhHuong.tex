@@ -1,3 +1,3 @@
-﻿\subsection{Định hướng của đồ án}
+\subsection{Định hướng phương pháp}
 
-Đồ án kết hợp định hướng điều kiện hóa bằng ảnh của CatVTON với backbone SANA có latent grid gọn và linear attention. Hai yêu cầu thiết kế chính là cho phép các luồng ảnh trao đổi thông tin qua attention, đồng thời giữ đúng lưới không gian khi chạy Mix-FFN. Attention localization loss cung cấp supervision về vùng chỉnh sửa; mức độ hiệu quả của các lựa chọn này cần được xác định bằng thực nghiệm.
+Từ các công trình trên, nhóm chúng em kế thừa cách khai thác self-attention để kết hợp điều kiện ảnh và fine-tune một phần backbone của CatVTON, đồng thời lựa chọn SANA để nghiên cứu khả năng giảm chi phí inference. Ba luồng noisy, person và garment được gắn learnable stream embedding riêng, trao đổi thông tin qua joint attention và giữ đúng lưới không gian khi chạy Mix-FFN. Attention localization loss bổ sung supervision về vùng chỉnh sửa nhằm hạn chế thay đổi ngoài vùng thay đồ trong mask-free inference. Mức độ cải thiện về tốc độ, garment fidelity và preservation cần được xác định bằng thực nghiệm.

@@ -1,14 +1,14 @@
-﻿\subsection{Fine-tune và hiện thực huấn luyện}
+\subsection{Fine-tune và hiện thực huấn luyện}
 
-LoRA được gắn vào các projection $W_Q,W_K,W_V,W_O$ của self-attention trong 28 block. Cấu hình CURVTON ban đầu dùng rank và alpha bằng 8; biến thể rank 16 đặt cả hai bằng 16, giữ tỷ lệ $\alpha/r=1$. Backbone được giữ frozen; adapter up-projection khởi tạo bằng zero và stream embedding có thể được mở huấn luyện. Mã nguồn còn hỗ trợ denoiser LoRA hoặc cập nhật trực tiếp self-attention.
+LoRA được gắn vào các projection $W_Q,W_K,W_V,W_O$ của self-attention trong 28 block. Cấu hình CURVTON ban đầu dùng rank và alpha bằng 8. Biến thể rank 16 đặt cả hai bằng 16, giữ tỷ lệ $\alpha/r=1$. Backbone được giữ frozen, còn up-projection của adapter được khởi tạo bằng zero. Trong các cấu hình CURVTON 1.000 mẫu, ba stream embedding được học cùng adapter. Mã nguồn còn hỗ trợ denoiser LoRA hoặc cập nhật trực tiếp self-attention.
 
-Trainer dùng AdamW, gradient clipping và batch từ các lượt xáo trộn liên tiếp. Trên CUDA, forward dùng FP16 autocast và GradScaler; adapter cùng attention accumulation giữ float32. Gradient checkpointing, cache latent và compile hỗ trợ giảm chi phí huấn luyện. Checkpoint lưu trọng số, config, số step và lịch sử train/validation; khi train tiếp, optimizer được tạo mới.
+Trainer dùng AdamW, gradient clipping và batch từ các lượt xáo trộn liên tiếp. Trên CUDA, forward dùng FP16 autocast và GradScaler. Adapter cùng attention accumulation giữ float32. Gradient checkpointing, cache latent và compile hỗ trợ giảm chi phí huấn luyện. Checkpoint lưu trọng số, config, số step và lịch sử train/validation. Khi train tiếp, optimizer được tạo mới.
 
 \subsubsection{Validation định kỳ}
 \label{subsec:validation}
 
-Validation là tùy chọn, mặc định tắt. Khi bật, trainer đánh giá trên cache HDF5 riêng có edit mask và ít nhất một mask không rỗng, kể cả khi train không dùng attention loss. Chu kỳ mặc định là 200 step. Bốn bộ noise/timestep được tạo trước từ seed cố định và tái sử dụng ở mọi mốc; validation không cập nhật trọng số.
+Validation là tùy chọn, mặc định tắt. Khi bật, trainer đánh giá trên cache HDF5 riêng có edit mask và ít nhất một mask không rỗng, kể cả khi train không dùng attention loss. Chu kỳ mặc định là 200 step. Bốn bộ noise/timestep được tạo trước từ seed cố định và tái sử dụng ở mọi mốc. Validation không cập nhật trọng số.
 
-Các đại lượng được ghi gồm Flow MSE, attention localization loss, \nolinkurl{attention_mse} và \nolinkurl{sample_latent_mse}. Attention MSE đo bình phương garment share ở vùng ngoài edit mask, không so sánh attention với mask như một dự đoán segmentation. Sample latent MSE so sánh latent sinh sau sampling với target latent; đây không phải sai số pixel hay chỉ số perceptual.
+Các đại lượng được ghi gồm Flow MSE, attention localization loss, \nolinkurl{attention_mse} và \nolinkurl{sample_latent_mse}. Attention MSE đo bình phương garment share ở vùng ngoài edit mask, không so sánh attention với mask như một dự đoán segmentation. Sample latent MSE so sánh latent sinh sau sampling với target latent. Đây không phải sai số pixel hay chỉ số perceptual.
 
-Mỗi mốc còn sinh preview với seed cố định, mặc định 20 sampling step. Ảnh nằm trong \nolinkurl{validation/step_<step>/}; metric được ghi vào \nolinkurl{validation_history.csv}, checkpoint và các biểu đồ. Hướng dẫn bật validation nằm tại Phụ lục~\ref{app:run}.
+Mỗi mốc còn sinh preview với seed cố định, mặc định 20 sampling step. Ảnh nằm trong \nolinkurl{validation/step_<step>/}. Metric được ghi vào \nolinkurl{validation_history.csv}, checkpoint và các biểu đồ. Hướng dẫn bật validation nằm tại Phụ lục~\ref{app:run}.
